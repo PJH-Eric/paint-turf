@@ -350,7 +350,7 @@
     /* 玩家：小怪獸頭像，自己最大、有白圈；超出範圍的貼在邊緣 */
     const list = view.players.filter(p => !p.gone).sort((a, b) => (center && a.slot === center.slot) - (center && b.slot === center.slot) || py(a) - py(b));
     for (const p of list) {
-      const me = center && center.slot === p.slot, z = me ? 11 : 8, x = Math.max(z + 2, Math.min(w - z - 2, X(px(p)))), y = Math.max(z + 2, Math.min(h - z - 2, Y(py(p))));
+      const me = center && center.slot === p.slot, z = me ? 13 : 10, x = Math.max(z + 2, Math.min(w - z - 2, X(px(p)))), y = Math.max(z + 2, Math.min(h - z - 2, Y(py(p))));
       c.drawImage(head(p, me, z), x - z - 3, y - z - 3, z * 2 + 6, z * 2 + 6);
     }
   }

@@ -83,6 +83,7 @@
     el.pause = session.kind === 'solo' ? U.iconBtn('pause', 'game.pause', () => pause()) : null;
     el.panelBtn = U.iconBtn(hooks.chat ? 'chat' : 'panel', 'game.info', () => panel(!G.open), 'panel-btn' + (hooks.chat ? '' : '.info'));
     el.count = h('div.count', { 'aria-live': 'assertive' });
+    el.drag = h('div.drag-hint', { 'aria-hidden': 'true' }, h('span.drag-base', {}, h('i')), h('span', { t: 'game.drag' }));
     el.use = h('button.use', { type: 'button', ta: 'game.use' }, el.useIcon = h('span.use-i'), h('kbd', { text: 'Space' }));
     el.tip = h('div.use-tip', { role: 'status', hidden: true });
     el.status = h('p.status', { role: 'status' });
@@ -92,7 +93,7 @@
     const spec = session.me < 0;
     screen.replaceChildren(h('div.game' + (spec ? '.spec' : ''), {}, cv,
       h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.top, el.map, el.zoom, el.side, el.count,
-      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.tip, spec ? null : el.use));
+      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.drag, spec ? null : el.tip, spec ? null : el.use));
 
     G = {
       session, hooks, el, cv, view, render: root.Render.create(cv), radar: root.Render.radar(el.map), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, drag: null,
@@ -129,7 +130,7 @@
         : h('div.card.t' + p.team + (p.slot === G.session.me ? '.me' : ''), { role: 'listitem' }, inner);
       G.el.board.append(c.el);
       /* 計分條下方的小名牌：名次、頭像、面積；觀戰時可以點來切換視角 */
-      const chip = [c.crk = h('b'), Art.face(p.look, p.team, 24), c.ca = h('span')], cls = '.rk.t' + p.team + (p.slot === G.session.me ? '.me' : '');
+      const chip = [c.crk = h('b'), Art.face(p.look, p.team, 24), p.slot === G.session.me ? h('em.you', { t: 'game.you' }) : null, c.ca = h('span')], cls = '.rk.t' + p.team + (p.slot === G.session.me ? '.me' : '');
       c.chip = G.session.me < 0 ? h('button' + cls, { type: 'button', role: 'listitem', on: U.click(() => { G.follow = p.slot; }) }, chip) : h('span' + cls, { role: 'listitem' }, chip);
       G.el.ranks.append(c.chip);
       return c;
@@ -189,7 +190,7 @@
     const start = e => {
       if (G.drag || (e.pointerType === 'mouse' && e.button)) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
-      G.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+      G.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; if (G.el.drag) G.el.drag.classList.add('gone');
       e.currentTarget.setPointerCapture(e.pointerId);
     };
     const end = e => { if (!G.drag || G.drag.id !== e.pointerId) return; G.drag = null; };

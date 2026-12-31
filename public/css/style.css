@@ -370,3 +370,51 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
   .zoom { top: calc(220px + var(--st)); width: 128px; }
   .use { width: 96px; height: 96px; }
 }
+
+/* ---------- 實機檢查修正（2026-12-31） ---------- */
+/* 開局操作提示：半透明搖桿底座，首次拖曳後淡出 */
+.drag-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(118px + var(--sb)); transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; pointer-events: none; color: #fff; font-weight: 900; text-shadow: 0 2px 8px rgba(58,38,54,.8); transition: opacity .5s; }
+.drag-hint.gone { opacity: 0; }
+.drag-base { width: 84px; height: 84px; border-radius: 50%; background: rgba(255,243,220,.35); box-shadow: inset 0 0 0 3px rgba(255,255,255,.75); display: grid; place-items: center; animation: dragpulse 1.6s ease-in-out infinite; }
+.drag-base i { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,243,220,.92); box-shadow: 0 3px 0 rgba(58,38,54,.45); }
+@keyframes dragpulse { 50% { transform: scale(1.07); } }
+/* 對局中隱藏語言/設定工具列，HUD 不擠 */
+body[data-screen=game] #tools { display: none; }
+/* 排名膠囊「你」徽章 */
+.rk .you { font-style: normal; font-size: 11px; font-weight: 900; background: var(--ink); color: #fff; border-radius: 7px; padding: 1px 6px; }
+/* 道具鈕：不透明底、深色字，對比拉高 */
+.use { background: rgba(255,243,220,.94); box-shadow: 0 5px 0 rgba(58,38,54,.55), inset 0 0 0 4px rgba(58,38,54,.65); color: var(--ink); }
+/* 結算：深色遮罩蓋住 HUD，標題中性底色不與勝負文案混淆 */
+.mask:has(.dialog.res) { background: rgba(38,20,40,.82); }
+.dialog.res .dialog-head { background: var(--clay-2) !important; }
+.res-share span { text-align: center; justify-items: center; }
+.res-hero { max-height: 84px; }
+/* 頂列不透明底，捲動時不漂浮壓卡片；捲軸改細 */
+.bar { position: sticky; top: calc(-10px - var(--st)); z-index: 4; background: var(--clay); padding-top: calc(10px + var(--st)); margin-top: calc(-10px - var(--st)); }
+.sc-track { width: 6px; } .sc-thumb { width: 6px; background: rgba(117,86,111,.55); }
+/* 名字牌加深色底，白字可讀 */
+.cd-t small, .seat-b small { color: var(--ink); }
+/* 空位卡縮小，不佔半屏 */
+.seat.none .seat-b { min-height: 64px; }
+@media (max-width: 480px) {
+  /* 小地圖縮到約 23% 寬，縮放鈕跟著移 */
+  .minimap { width: 22vw; height: 22vw; max-width: 92px; max-height: 92px; }
+  .zoom { top: calc(172px + 22vw + var(--st)); }
+  .use { width: 78px; height: 78px; }
+  .drag-hint { bottom: calc(108px + var(--sb)); font-size: 15px; }
+  /* 首頁卡片上移，減少上半留白 */
+  .home { place-items: center; } .home-in { margin-top: calc(64px + var(--st)); margin-bottom: calc(16px + var(--sb)); }
+  /* AI 卡片更多鈕觸控區加大 */
+  .seat-pic .more, .seat-pic .crown { min-width: 30px; height: 30px; }
+  .seat-pic svg { width: 17px; height: 17px; }
+  /* 場景/分段選項間距 */
+  .seg { gap: 8px; } .seg-b.pic { padding-block: 8px; }
+  .hint, .why, .tag { color: #5f4258; }
+}
+/* 矮螢幕 360×640 */
+@media (max-height: 660px) and (orientation: portrait) {
+  .home-in { padding: 18px 18px 14px; } .logo { font-size: 34px; } .tag { margin-bottom: 12px; }
+  .btn.big { min-height: 56px; } .home-sub .btn { min-height: 46px; }
+  .minimap { top: calc(164px + var(--st)); } .side { top: calc(160px + var(--st)); }
+  .chat-log { height: 96px; } .seat.none .seat-b { min-height: 52px; }
+}
