@@ -2,7 +2,7 @@
 chcp 65001 >nul
 title Paint Turf
 cd /d "%~dp0"
-set PORT=3140
+set PORT=3280
 where node >nul 2>nul
 if errorlevel 1 (
   echo Node.js 22 or newer is required: https://nodejs.org

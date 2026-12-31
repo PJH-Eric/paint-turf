@@ -18,7 +18,7 @@
 
     node server.js
 
-然後開 http://localhost:3140 。同一個 Wi-Fi 的手機可以開 `http://這台電腦的區網 IP:3140` 一起玩。
+然後開 http://localhost:3280 。同一個 Wi-Fi 的手機可以開 `http://這台電腦的區網 IP:3280` 一起玩。
 
 ## 測試
 
@@ -47,7 +47,7 @@
 
 4. Cloudflare 備援：在專案根目錄執行 `npx wrangler deploy`（`wrangler.toml`，Worker 名稱 `paint-turf-backup`）。網址和預設不同時，另外設定 Actions variable `GAME_STANDBY_URL`。前端網域不是 `pjh-eric.github.io` 時，要改 `wrangler.toml` 的 `GAME_ALLOWED_ORIGIN`。
 
-本機測試備援：先 `npx wrangler dev --port 8787 --var GAME_ALLOWED_ORIGIN:*`，再開 `http://localhost:3140/?server=http://127.0.0.1:9&standby=http://127.0.0.1:8787`。
+本機測試備援：先 `npx wrangler dev --port 8787 --var GAME_ALLOWED_ORIGIN:*`，再開 `http://localhost:3280/?server=http://127.0.0.1:9&standby=http://127.0.0.1:8787`。
 
 ### 備援怎麼切換
 

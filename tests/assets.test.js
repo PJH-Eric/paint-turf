@@ -4,7 +4,7 @@ const at = f => path.join(__dirname, '..', 'public', f);
 const size = f => { const b = fs.readFileSync(at(f)); assert.equal(b.toString('ascii', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
 test('圖示與分享圖尺寸正確', () => {
-  for (const [f, w, h] of [['favicon-96.png', 96, 96], ['apple-touch-icon.png', 180, 180], ['icon-192.png', 192, 192], ['icon-512.png', 512, 512]]) assert.deepEqual(size(f), [w, h], f);
+  for (const [f, w, h] of [['favicon-96.png', 96, 96], ['apple-touch-icon.png', 180, 180], ['icons/icon-192.png', 192, 192], ['icons/icon-512.png', 512, 512]]) assert.deepEqual(size(f), [w, h], f);
   assert.equal(fs.readFileSync(at('favicon.ico')).readUInt16LE(4), 3);
 });
 

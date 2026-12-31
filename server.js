@@ -1,5 +1,5 @@
 /* ===== server.js — 靜態檔案＋房間伺服器（零依賴，只用 Node 內建模組） =====
- * 環境變數：PORT（預設 3140）、GAME_ALLOWED_ORIGIN（允許的前端來源，逗號分隔；預設 *）
+ * 環境變數：PORT（預設 3280）、GAME_ALLOWED_ORIGIN（允許的前端來源，逗號分隔；預設 *）
  */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
@@ -55,7 +55,7 @@ function createServer(opt) {
 }
 
 if (require.main === module) {
-  const port = Number(process.env.PORT) || 3140, { server } = createServer();
+  const port = Number(process.env.PORT) || 3280, { server } = createServer();
   server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? '埠號 ' + port + ' 已被使用，請改用其他 PORT。' : '伺服器啟動失敗：' + e.message); process.exit(1); });
   server.listen(port, () => {
     console.log('顏料搶地盤：http://localhost:' + port);
