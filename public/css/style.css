@@ -194,3 +194,21 @@ body .lc-root .lc-bubble, body .lc-root .lc-send, body .lc-root .lc-btn-main { c
 }
 .reduce *, .reduce { animation-duration: .01s !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition: none !important; } }
+
+/* 超窄手機（≤300px）：分數列移到工具列下方，避免和左上、右上按鈕撞在一起 */
+@media (max-width: 300px) {
+  .score { top: calc(66px + var(--st)); width: calc(100% - 20px); min-width: 0; }
+  .minimap { top: calc(132px + var(--st)); width: 84px; height: 84px; }
+  .zoom { top: calc(224px + var(--st)); width: 84px; }
+  .side, .side.short, .game:has(.use.left) .side, .game:has(.use.left) .side.short { top: calc(134px + var(--st)); width: calc(100% - 120px); }
+  .watching, .netbar { top: calc(120px + var(--st)); }
+}
+/* 320px 以下：左上遊戲按鈕與右上工具列都縮成 40px，兩邊才不會擠在一起 */
+@media (max-width: 320px) {
+  .hud-tl .icon-btn, #tools .icon-btn { width: 40px; height: 40px; padding: 9px; border-radius: 13px; }
+  .hud-tl { gap: 6px; } #tools { gap: 6px; }
+}
+/* 名字不在字中間斷行：太長就用省略號，超窄時隱藏目標說明給卡片留空間 */
+.cd-t { overflow-wrap: normal; word-break: keep-all; }
+.cd-t > span, .cd-t b, .cd-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 300px) { .goal { display: none; } }

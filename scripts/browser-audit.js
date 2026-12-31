@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), { launch, sleep } = require('./browser.js'), { createServer } = require('../server.js');
 const OUT = path.join(__dirname, '../shots'); fs.mkdirSync(OUT, { recursive: true });
-const SIZES = [[320, 568, 1], [375, 812, 1], [812, 375, 1], [768, 1024, 1], [1024, 768, 1], [1440, 900, 0]], LANGS = ['zh-Hant', 'zh-Hans', 'en'];
+const SIZES = [[280, 560, 1], [320, 568, 1], [360, 740, 1], [375, 812, 1], [412, 915, 1], [844, 390, 1], [812, 375, 1], [768, 1024, 1], [1024, 1366, 1], [1024, 768, 1], [1366, 768, 0], [1440, 900, 0], [1920, 1080, 0]], LANGS = ['zh-Hant', 'zh-Hans', 'en'];
 const bad = []; const check = (ok, what) => { if (!ok) bad.push(what); };
 
 /* 在頁面裡執行：找出溢出、被裁切、被蓋住或太小的控制項 */
