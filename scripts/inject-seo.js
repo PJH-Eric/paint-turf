@@ -52,6 +52,9 @@ function inject(root, env = process.env) {
   html = html.replace(/<!--SEO:HEAD-->[\s\S]*?<!--SEO:END-->/, MARK)
     .replace(/<meta\b(?=[^>]*\bname=["']description["'])[^>]*>\s*/gi, '')
     .replace(/<title\b[^>]*>[\s\S]*?<\/title>/i, () => '<title>' + esc(cfg.title) + '</title>');
+  // 程式與樣式加上提交編號，更新時瀏覽器不會把新舊檔案混在一起用。
+  const rev = String(env.GITHUB_SHA || '').replace(/[^0-9a-f]/gi, '').slice(0, 10);
+  if (rev) html = html.replace(/(<(?:script src|link rel="stylesheet" href)=")((?:js|css)\/[\w.-]+\.(?:js|css))(?:\?v=\w+)?"/g, (m, a, file) => a + file + '?v=' + rev + '"');
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'WebApplication',
     name: cfg.title.split('｜')[0], url: cfg.siteUrl, description: cfg.description,
