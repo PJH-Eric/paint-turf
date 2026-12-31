@@ -20,6 +20,7 @@
     var source = queryValue ? 'query' : 'injected';
 
     if (!raw) {
+      if (/\.github\.io$/i.test(String(pageOrigin || ''))) return { url: null, source: 'none', status: 'unset', error: null };   /* Pages 只有靜態檔，沒注入就是沒有伺服器 */
       if ((pageProtocol === 'http:' || pageProtocol === 'https:') && pageOrigin) {
         return { url: String(pageOrigin).replace(/\/+$/, ''), source: 'same-origin', status: 'ok', error: null };
       }

@@ -12,7 +12,7 @@
     'team.0': ['橘隊', '橙队', 'Orange'], 'team.1': ['藍綠隊', '蓝绿队', 'Teal'],
     'home.solo': ['單人對電腦', '单人对电脑', 'Play vs computer'], 'home.online': ['線上多人', '在线多人', 'Play online'], 'home.how': ['怎麼玩', '怎么玩', 'How to play'], 'home.rec': ['紀錄與成就', '记录与成就', 'Records'], 'home.lobby': ['返回遊戲大廳', '返回游戏大厅', 'Back to game hub'], 'home.look': ['換小怪獸', '换小怪兽', 'Change monster'],
     'look.title': ['選一隻小怪獸', '选一只小怪兽', 'Pick a monster'],
-    'look.bean': ['豆豆', '豆豆', 'Bean'], 'look.horn': ['角角', '角角', 'Horny'], 'look.antenna': ['天線寶', '天线仔', 'Bleep'], 'look.spike': ['刺刺', '刺刺', 'Spike'], 'look.ears': ['長耳', '长耳', 'Flop'], 'look.leaf': ['小芽', '小芽', 'Sprout'], 'look.cyclops': ['大眼', '大眼', 'Blink'], 'look.tuft': ['呆毛', '呆毛', 'Tuft'],
+    'look.bean': ['豆豆', '豆豆', 'Bean'], 'look.horn': ['角角', '角角', 'Horns'], 'look.antenna': ['天線寶', '天线仔', 'Bleep'], 'look.spike': ['刺刺', '刺刺', 'Spike'], 'look.ears': ['長耳', '长耳', 'Flop'], 'look.leaf': ['小芽', '小芽', 'Sprout'], 'look.cyclops': ['大眼', '大眼', 'Blink'], 'look.tuft': ['呆毛', '呆毛', 'Tuft'],
     'solo.title': ['單人對電腦', '单人对电脑', 'Play vs computer'], 'solo.size': ['人數', '人数', 'Team size'], 'solo.vs': ['{n} 對 {n}', '{n} 对 {n}', '{n} vs {n}'], 'solo.level': ['電腦難度', '电脑难度', 'Computer level'], 'solo.map': ['畫布地形', '画布地形', 'Terrain'], 'solo.time': ['時間', '时间', 'Time'], 'solo.items': ['道具', '道具', 'Items'], 'solo.start': ['開始', '开始', 'Start'],
     'lv.easy': ['簡單', '简单', 'Easy'], 'lv.normal': ['普通', '普通', 'Normal'], 'lv.hard': ['困難', '困难', 'Hard'],
     'map.meadow': ['空曠', '空旷', 'Open'], 'map.pebbles': ['小石堆', '小石堆', 'Pebbles'], 'map.ridges': ['彎牆', '弯墙', 'Ridges'],

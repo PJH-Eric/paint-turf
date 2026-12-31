@@ -11,6 +11,7 @@
     if (root.ServerOutage) root.ServerOutage.setScreen(name);
     document.getElementById('screen').replaceChildren(build());
     App.badge();
+    if (root.Online) root.Online.setLobbyChat(Store.settings.lobbyChat);
   };
   App.bar = (key, back, title) => h('header.bar', {}, U.iconBtn('back', 'back', back), h('h1', {}, title || h('span', { t: key })));
   App.name = () => { if (!Store.profile.name) { Store.profile.name = Array.from(root.I18N.randomName()).slice(0, 10).join(''); Store.save('profile'); } return Store.profile.name; };

@@ -55,7 +55,7 @@
       h('span.clock', {}, el.time = h('b', { role: 'timer' })),
       h('span.sc.sc1', {}, h('small', { t: 'team.1' }), el.p1 = h('b')),
       h('span.meter', { 'aria-hidden': 'true' }, el.meter = h('i')));
-    el.map = h('canvas.mini', { ta: 'game.map', role: 'img' });
+    el.map = h('canvas.minimap', { ta: 'game.map', role: 'img' });
     el.leave = U.iconBtn('back', 'game.leave', () => hooks.leave());
     el.pause = session.kind === 'solo' ? U.iconBtn('pause', 'game.pause', () => pause()) : null;
     el.panelBtn = U.iconBtn('panel', 'game.info', () => panel(!G.open), 'panel-btn');
@@ -113,7 +113,7 @@
     const typing = e => /INPUT|TEXTAREA/.test(e.target.tagName) || U.stack.length;
     const DIR = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     on(doc, 'keydown', e => {
-      if (typing(e) || e.isComposing) return;
+      if (typing(e) || e.isComposing || e.defaultPrevented) return;
       if (DIR[e.code]) { G.keys[DIR[e.code]] = true; e.preventDefault(); }
       else if (e.code === 'Space' && !e.repeat && (e.target === doc.body || !e.target.closest('button') || e.target.closest('.use'))) { e.preventDefault(); use(); }
       else if (e.code === 'Escape' && G.session.kind === 'solo' && !G.over) pause();
