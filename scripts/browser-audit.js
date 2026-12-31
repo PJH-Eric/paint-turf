@@ -36,8 +36,8 @@ async function screens(b, url, w, h, touch, lang) {
   await p.init('window.PT_FAST=1.8;');
   await p.goto(url + '/?lang=' + lang); await look('home');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
-  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.size=4"); await p.tap('solo.start'); await sleep(250);
-  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval('Store.settings.useLeft=true;Game.applySettings()'); await look('game-left');
+  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.size=4;Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
+  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left');
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
   check(await p.eval("Game.pct(Game.session.view.result.share[0])===document.querySelector('.r0 b').textContent"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');
@@ -60,7 +60,7 @@ async function solo(b, url) {
   for (const deg of [20, 75, 130, 200, 290, 340]) { const a = deg * Math.PI / 180; await p.mouse('mouseMoved', 600 + Math.cos(a) * 55, 400 + Math.sin(a) * 55); await sleep(120); const got = await p.eval('(()=>{const q=' + F + '.players[0];return Math.atan2(q.vy,q.vx)*180/Math.PI})()'); check(Math.abs(Math.sin((got - deg) * Math.PI / 180)) < 0.04, '拖曳角度 ' + deg + ' 實得 ' + got); }
   await p.mouse('mouseReleased', 600, 400); await sleep(60);
   await p.mouse('mousePressed', 500, 500); await p.mouse('mouseMoved', 400, 500); await sleep(600); check(await p.eval(F + '.players[0].vx<-4'), 'solo 拖曳不能動'); await p.mouse('mouseReleased', 400, 500);
-  await p.eval(F + ".players[0].item='bomb'"); await sleep(150); await p.press('Space'); await sleep(150); check(await p.eval(F + '.players[0].item===null'), 'solo 空白鍵不能用道具');
+  await p.eval(F + ".players[0].item='bomb'"); await sleep(150); check(await p.eval("!document.querySelector('.use-tip').hidden"), '拿到道具沒有說明'); await p.press('Space'); await sleep(150); check(await p.eval(F + '.players[0].item===null'), 'solo 空白鍵不能用道具'); await sleep(150); check(await p.eval("document.querySelector('.use-tip').hidden"), '用掉道具後說明沒收起');
   await p.eval(F + ".players[0].item='dash'"); await sleep(150); await p.click('.use'); await sleep(100); check(await p.eval(F + '.players[0].dash>0'), 'solo 道具鈕無效');
   await p.press('Escape'); await sleep(100); const t = await p.eval(F + '.timeLeft'); await sleep(500); check(await p.eval(F + '.timeLeft') === t, 'solo 暫停沒停');
   await p.press('Escape'); await sleep(300); check(await p.eval(F + '.timeLeft') < t, 'solo Esc 沒恢復');
@@ -80,7 +80,7 @@ async function solo(b, url) {
 /* 兩指同時操作：左手拖曳移動、右手按道具；以及 8 人長局的繪圖耗時 */
 async function touch(b, url) {
   const p = await b.page({ w: 1024, h: 768, touch: 1 }), V = 'Game.session.view'; await p.goto(url + '/?lang=zh-Hant');
-  await p.eval("Store.solo.size=4;Store.solo.level='hard';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
+  await p.eval("Store.solo.size=4;Store.solo.level='hard';Store.solo.map='night';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
   await p.eval(V + ".players[0].item='bomb'"); await sleep(120); const u = await p.rect('.use'), x = await p.eval(V + '.players[0].y'), t = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await t('touchStart', [[500, 400]]); await t('touchMove', [[500, 490]]); await sleep(200); await t('touchStart', [[500, 490], [u.x, u.y]]); await sleep(100); await t('touchEnd', [[500, 490]]); await sleep(500);
   check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval(V + '.players[0].vx===0&&!document.querySelector(".stick")'), '觸控：放開後沒停下');

@@ -114,7 +114,7 @@
     const st = room.settings, send = o => Net.send({ type: 'settings', set: o });
     ui.fields = {
       max: U.seg('set.max', [2, 4, 6, 8].map(v => ({ v, t: 'solo.vs', vars: { n: v / 2 } })), room.seats.length, v => send({ max: v })),
-      map: U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v })), st.map, v => send({ map: v })),
+      map: U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), st.map, v => send({ map: v })),
       time: U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), st.time, v => send({ time: v })),
       items: U.toggle('solo.items', st.items, v => send({ items: v })), private: U.toggle('set.private', st.private, v => send({ private: v }))
     };

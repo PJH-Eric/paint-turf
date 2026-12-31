@@ -3,7 +3,7 @@
  */
 (function (root) {
   'use strict';
-  const R = root.Rules, Art = root.Art;
+  const R = root.Rules, Art = root.Art, Scene = root.Scene;
   const FLAT = 0.8;             /* 地板前後方向壓扁的比例，造成斜俯視感 */
   const PX = 40;                /* 顏料圖層每單位的像素數 */
   const VIEW_TILES = 230;       /* 各種螢幕看到的面積大致相同，手機不吃虧 */
@@ -62,8 +62,7 @@
     const cam = { x: 0, y: 0, ready: false };
     const layer = paintLayer();
     let fx = [], shake = 0;
-    let weave = null;
-    const o = { reduce: false, left: 0, zoom: 1 };
+    const o = { reduce: false, left: 0, zoom: 1, corner: [0, 0] };
     let zoom = 0;     /* left：左側資訊欄占的寬度，鏡頭往右讓開 */
 
     function resize() {
@@ -88,17 +87,6 @@
     }
     function reset() { fx = []; shake = 0; cam.ready = false; layer.reset(); }
 
-    function rock(q) {
-      const X = sx(q.x), Y = sy(q.y), r = q.r * ts, h = ts * (0.24 + q.r * 0.4), f = r * FLAT;
-      c.fillStyle = 'rgba(58,38,54,.2)'; c.beginPath(); c.ellipse(X + ts * 0.1, Y + ts * 0.1, r * 1.06, f * 1.06, 0, 0, 7); c.fill();
-      const tint = q.id % 2 ? ['#b08cac', '#8d698a', '#6c4d6a'] : ['#bb93a2', '#98707f', '#775260'];
-      const g = c.createLinearGradient(X - r, 0, X + r, 0); g.addColorStop(0, tint[1]); g.addColorStop(1, tint[2]);
-      c.fillStyle = g; c.beginPath(); c.ellipse(X, Y, r, f, 0, 0, Math.PI); c.lineTo(X - r * 0.94, Y - h); c.lineTo(X + r * 0.94, Y - h); c.closePath(); c.fill();
-      c.fillStyle = tint[0]; c.beginPath(); c.ellipse(X, Y - h, r * 0.96, f * 0.94, 0, 0, 7); c.fill();
-      c.fillStyle = 'rgba(255,255,255,.24)'; c.beginPath(); c.ellipse(X - r * 0.35, Y - h - f * 0.35, r * 0.3, f * 0.16, -0.4, 0, 7); c.fill();
-      c.strokeStyle = 'rgba(58,38,54,.14)'; c.lineWidth = 2; c.beginPath(); c.arc(X + r * 0.25, Y - h + f * 0.2, r * 0.22, -0.4, 1.6); c.stroke();
-    }
-
     /** view：遊戲狀態；me：自己的席位（觀戰為 -1）；follow：鏡頭跟隨的席位 */
     function draw(view, me, follow, time, dt, nameOf) {
       zoom = zoom && !o.reduce ? zoom + (o.zoom - zoom) * (1 - Math.exp(-dt * 12)) : o.zoom;
@@ -111,24 +99,11 @@
       shake = Math.max(0, shake - dt);
       c.save();
       if (shake) c.translate(Math.sin(time * 90) * shake * 14, Math.cos(time * 70) * shake * 10);
-      c.fillStyle = '#f3e9d6'; c.fillRect(-20, -20, W + 40, H + 40);
+      c.fillStyle = Scene.get(view.map).ground; c.fillRect(-20, -20, W + 40, H + 40);
       const x0 = Math.floor(cam.x - (W / 2 + off) / ts) - 1, x1 = Math.ceil(cam.x + (W / 2 - off) / ts) + 1;
       const y0 = Math.floor(cam.y - H / 2 / ts / FLAT) - 1, y1 = Math.ceil(cam.y + H / 2 / ts / FLAT) + 2;
 
-      /* 畫布：織紋跟著世界走，再散落幾筆鉛筆塗鴉當移動參考 */
-      if (!weave) { const p = document.createElement('canvas'); p.width = p.height = 8; const g = p.getContext('2d'); g.fillStyle = 'rgba(150,120,90,.1)'; g.fillRect(0, 0, 4, 1); g.fillRect(4, 4, 4, 1); g.fillRect(2, 1, 1, 4); g.fillRect(6, 5, 1, 3); weave = c.createPattern(p, 'repeat'); }
-      const ox = ((sx(0) % 8) + 8) % 8, oy = ((sy(0) % 8) + 8) % 8;
-      c.save(); c.translate(ox, oy); c.fillStyle = weave; c.fillRect(-30, -30, W + 60, H + 60); c.restore();
-      c.strokeStyle = 'rgba(120,96,100,.3)'; c.lineWidth = Math.max(1.5, ts * 0.045); c.lineCap = 'round';
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const n = noise(x, y); if (n < 0.93) continue;
-        const X = sx(x + noise(y, x)), Y = sy(y + noise(x + 9, y)), z = ts * 0.2;
-        c.beginPath();
-        if (n > 0.98) { for (let a = 0; a < 11; a += 0.5) c.lineTo(X + Math.cos(a) * a * z * 0.13, Y + Math.sin(a) * a * z * 0.1); }
-        else if (n > 0.955) { c.moveTo(X - z, Y - z * 0.8); c.lineTo(X + z, Y + z * 0.8); c.moveTo(X + z, Y - z * 0.8); c.lineTo(X - z, Y + z * 0.8); }
-        else c.ellipse(X, Y, z, z * FLAT, 0, 0, 7);
-        c.stroke();
-      }
+      Scene.ground(c, view.map, { sx, sy, ts, x0, x1, y0, y1 });
 
       /* 顏料：先畫深色厚度，再畫表面 */
       const st = view.canvas.strokes; layer.sync(st);
@@ -146,13 +121,22 @@
         c.globalAlpha = (1 - q) * 0.25; c.fillStyle = c.strokeStyle; c.fill(); c.globalAlpha = 1;
       }
 
+      /* 拿著炸彈或冰凍時，地上用虛線標出會打到的範圍 */
+      const mine = view.players[me];
+      if (mine && !mine.gone && (mine.item === 'bomb' || mine.item === 'freeze')) {
+        const q = (mine.item === 'bomb' ? R.BOMB_R : R.FREEZE_R) * ts; c.save(); c.lineWidth = 3; c.setLineDash([12, 9]); c.lineDashOffset = -time * 18;
+        c.beginPath(); c.ellipse(sx(mine.rx), sy(mine.ry), q, q * FLAT, 0, 0, 7); c.fillStyle = 'rgba(255,255,255,.12)'; c.fill(); c.strokeStyle = 'rgba(58,38,54,.5)'; c.stroke(); c.lineDashOffset += 3; c.strokeStyle = '#fff'; c.stroke(); c.restore();
+      }
+
       /* 由遠到近畫障礙物、道具、角色 */
       const list = [];
-      for (let cy = Math.floor(y0 / R.CHUNK); cy <= Math.floor(y1 / R.CHUNK); cy++) for (let cx = Math.floor(x0 / R.CHUNK); cx <= Math.floor(x1 / R.CHUNK); cx++) for (const q of R.rocksIn(view, cx, cy)) list.push({ y: q.y, d: () => rock(q) });
+      for (let cy = Math.floor(y0 / R.CHUNK); cy <= Math.floor(y1 / R.CHUNK); cy++) for (let cx = Math.floor(x0 / R.CHUNK); cx <= Math.floor(x1 / R.CHUNK); cx++) for (const q of R.rocksIn(view, cx, cy)) list.push({ y: q.y, d: () => Scene.block(c, view.map, sx(q.x), sy(q.y), q.r * ts, q.id, ts) });
       for (const i of view.items) list.push({ y: i.y, d: () => {
         const X = sx(i.x), Y = sy(i.y), hop = o.reduce ? 0 : Math.sin(time * 3.2 + i.id) * ts * 0.07;
+        const g = o.reduce ? 0.62 : 0.6 + Math.sin(time * 4 + i.id) * 0.06;     /* 發亮的底盤，遠遠就看得出可以撿 */
+        c.fillStyle = 'rgba(255,244,190,.75)'; c.strokeStyle = '#ffc52e'; c.lineWidth = Math.max(2, ts * 0.06); c.beginPath(); c.ellipse(X, Y + ts * 0.1, ts * g, ts * g * 0.62, 0, 0, 7); c.fill(); c.stroke();
         c.fillStyle = 'rgba(58,38,54,.25)'; c.beginPath(); c.ellipse(X, Y + ts * 0.12, ts * 0.3, ts * 0.13, 0, 0, 7); c.fill();
-        Art.item(c, i.k, X, Y - ts * 0.28 - hop, ts * 0.86);
+        Art.item(c, i.k, X, Y - ts * 0.32 - hop, ts * 1.02);
       } });
       for (const p of view.players) if (!p.gone) list.push({ y: p.ry, d: () => {
         const X = sx(p.rx), Y = sy(p.ry) + ts * 0.18, moving = Math.hypot(p.vx, p.vy) > 0.3;
@@ -165,6 +149,8 @@
 
       for (const e of fx) if (e.k === 'drop') { c.fillStyle = Art.TEAM[e.team].main; c.beginPath(); c.arc(sx(e.x), sy(e.y) - e.z * ts * 0.5, e.s * ts, 0, 7); c.fill(); }
       else if (e.k === 'pop') { const p = view.players[e.p], q = e.t / e.d; c.globalAlpha = 1 - q; Art.item(c, e.item, sx(p.rx), sy(p.ry) - ts * (1.3 + q * 0.5), ts * 0.6); c.globalAlpha = 1; }
+
+      if (!o.reduce) Scene.air(c, view.map, time, W, H, cam, ts);
 
       /* 名牌 */
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.max(12, Math.min(15, ts * 0.32)) + 'px ' + getComputedStyle(cv).fontFamily;
@@ -188,9 +174,14 @@
       const it = view.items.slice().sort((a, b) => Math.hypot(a.x - f.rx, a.y - f.ry) - Math.hypot(b.x - f.rx, b.y - f.ry))[0];
       if (it && !f.item) add(it.x, it.y, (x, y) => Art.item(c, it.k, x, y, 24));
       const cx = (W + o.left) / 2, cy = (top + H - bottom) / 2, hw = (W - o.left) / 2 - side, hh = (H - top - bottom) / 2 - side / 2;
+      const used = [];
       for (const e of out) {
         const dx = e.X - cx, dy = e.Y - cy, m = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
-        const x = cx + dx * m, y = cy + dy * m, a = Math.atan2(dy, dx);
+        const a = Math.atan2(dy, dx); let x = cx + dx * m, y = cy + dy * m;
+        /* 避開右上角的小地圖與縮放鈕，彼此也不重疊 */
+        if (x > W - o.corner[0] - 24 && y < o.corner[1] + 24) y = o.corner[1] + 24;
+        while (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 42)) y += 43;
+        used.push([x, y]);
         c.save(); c.translate(x, y);
         c.fillStyle = '#fff8ea'; c.strokeStyle = Art.INK; c.lineWidth = 2.5;
         c.save(); c.rotate(a); c.beginPath(); c.moveTo(29, 0); c.lineTo(17, -9); c.lineTo(17, 9); c.closePath(); c.fillStyle = Art.INK; c.fill(); c.restore();
@@ -200,17 +191,17 @@
       }
     }
 
-    return { draw, effect, reset, opts: o };
+    return { draw, effect, reset, opts: o, /** 畫面目前看到的世界大小 */ box: () => ({ w: (W - o.left) / ts, h: H / ts / FLAT }) };
   }
 
   /** 小地圖：range 給定時以 center 為中心，否則縮放到剛好放得下整張畫作（結算、分享圖） */
-  function minimap(cv, view, center, range, size) {
+  function minimap(cv, view, center, range, size, box) {
     const d = size && size.d || Math.min(2, root.devicePixelRatio || 1), c = cv.getContext('2d');
     const w = size ? size.w : cv.clientWidth, h = size ? size.h : cv.clientHeight;
     if (!w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     c.setTransform(d, 0, 0, d, 0, 0);
-    c.fillStyle = '#f3e9d6'; c.fillRect(0, 0, w, h);
+    const scene = Scene.get(view.map); c.fillStyle = scene.ground; c.fillRect(0, 0, w, h);
     let cx, cy, k;
     const st = view.canvas.strokes, F = R.FIX;
     if (range) { cx = center.x; cy = center.y; k = Math.min(w, h) / range; }
@@ -221,16 +212,32 @@
       cx = (a + b) / 2; cy = (e + g) / 2; k = Math.min(w / (b - a + 5), h / (g - e + 5), 14);
     }
     const X = x => (x - cx) * k + w / 2, Y = y => (y - cy) * k + h / 2;
-    for (let i = 0; i < st.length; i += 4) {
-      const x = X(st[i + 1] / F), y = Y(st[i + 2] / F), r = Math.max(1, st[i + 3] / F * k);
-      if (x < -r || y < -r || x > w + r || y > h + r) continue;
-      c.fillStyle = Art.TEAM[st[i]].main;
-      if (r < 1.6) c.fillRect(x - r, y - r, r * 2, r * 2); else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    /* 場景底色與障礙物 */
+    const bx0 = Math.floor(cx - w / 2 / k), bx1 = Math.ceil(cx + w / 2 / k), by0 = Math.floor(cy - h / 2 / k), by1 = Math.ceil(cy + h / 2 / k), wide = (bx1 - bx0) * (by1 - by0) > 60000;
+    if (!wide) Scene.ground(c, view.map, { sx: X, sy: Y, ts: k, x0: bx0, x1: bx1, y0: by0, y1: by1 }, true);
+    /* 顏料：深色描邊先畫一輪，再畫表面 */
+    for (const pass of [1, 0]) {
+      let team = -1; c.beginPath();
+      for (let i = 0; i < st.length; i += 4) {
+        const x = X(st[i + 1] / F), y = Y(st[i + 2] / F), r = Math.max(1.3, st[i + 3] / F * k) + pass * 1.2;
+        if (x < -r || y < -r || x > w + r || y > h + r) continue;
+        if (st[i] !== team) { if (team >= 0) c.fill(); team = st[i]; c.fillStyle = pass ? Art.TEAM[team].deep : Art.TEAM[team].main; c.beginPath(); }
+        c.moveTo(x + r, y); c.arc(x, y, r, 0, 7);
+      }
+      if (team >= 0) c.fill();
     }
-    for (const p of view.players) if (!p.gone) {
-      const x = Math.max(6, Math.min(w - 6, X(p.x))), y = Math.max(6, Math.min(h - 6, Y(p.y))), me = center && center.slot === p.slot;
-      c.fillStyle = Art.TEAM[p.team].deep; c.strokeStyle = '#fff'; c.lineWidth = me ? 2.5 : 1.2;
-      c.beginPath(); if (p.team) c.rect(x - 3.5, y - 3.5, 7, 7); else c.arc(x, y, me ? 5 : 4, 0, 7); c.fill(); c.stroke();
+    if (!wide) for (let q = Math.floor(by0 / R.CHUNK); q <= Math.floor(by1 / R.CHUNK); q++) for (let p = Math.floor(bx0 / R.CHUNK); p <= Math.floor(bx1 / R.CHUNK); p++) for (const b of R.rocksIn(view, p, q)) {
+      const r = Math.max(1.4, b.r * k); c.fillStyle = 'rgba(40,24,48,.22)'; c.beginPath(); c.arc(X(b.x) + 0.8, Y(b.y) + 1.2, r, 0, 7); c.fill(); c.fillStyle = scene.map; c.beginPath(); c.arc(X(b.x), Y(b.y), r, 0, 7); c.fill();
+    }
+    if (range && box) { c.strokeStyle = scene.dark ? 'rgba(255,255,255,.75)' : 'rgba(58,38,54,.5)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(X(center.x) - box.w * k / 2, Y(center.y) - box.h * k / 2, box.w * k, box.h * k, 5); c.stroke(); }
+    if (range) for (const it of view.items) { const x = X(it.x), y = Y(it.y); if (x > 4 && y > 4 && x < w - 4 && y < h - 4) { c.fillStyle = '#ffd34d'; c.strokeStyle = Art.INK; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.stroke(); Art.item(c, it.k, x, y, 11); } }
+    /* 玩家：小怪獸頭像，自己最大、有白圈；超出範圍的貼在邊緣 */
+    const list = view.players.filter(p => !p.gone).sort((a, b) => (center && a.slot === center.slot) - (center && b.slot === center.slot) || a.y - b.y);
+    for (const p of list) {
+      const me = center && center.slot === p.slot, z = me ? 11 : 8, x = Math.max(z + 2, Math.min(w - z - 2, X(p.x))), y = Math.max(z + 2, Math.min(h - z - 2, Y(p.y)));
+      c.fillStyle = me ? '#fff' : Art.TEAM[p.team].light; c.strokeStyle = Art.TEAM[p.team].deep; c.lineWidth = me ? 2.5 : 1.8;
+      c.beginPath(); if (p.team) c.roundRect(x - z, y - z, z * 2, z * 2, 5); else c.arc(x, y, z, 0, 7); c.fill(); c.stroke();
+      Art.monster(c, x, y + z * 0.72, z * 1.55, p.look, p.team, { fx: p.fx, fy: 0, t: 1 });
     }
   }
 

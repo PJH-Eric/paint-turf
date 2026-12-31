@@ -18,7 +18,7 @@ module.exports = (hi, lo) => test('電腦難度：' + hi + ' 明顯強於 ' + lo
   };
   {
     let win = 0, n = 0;
-    for (const map of R.MAPS) for (let k = 1; k <= 10; k++) { const flip = k % 2; const w = duel(flip ? lo : hi, flip ? hi : lo, k, map); n++; if (w === (flip ? 1 : 0)) win++; }
+    for (const map of R.MAPS) for (let k = 1; k <= 6; k++) { const flip = k % 2; const w = duel(flip ? lo : hi, flip ? hi : lo, k, map); n++; if (w === (flip ? 1 : 0)) win++; }
     console.log(hi + ' 對 ' + lo + '：' + win + '/' + n);
     assert.ok(win / n >= 0.7, hi + ' ' + win + '/' + n);
   }

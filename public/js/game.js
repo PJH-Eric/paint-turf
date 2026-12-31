@@ -63,6 +63,7 @@
     el.panelBtn = U.iconBtn('panel', 'game.info', () => panel(!G.open), 'panel-btn');
     el.count = h('div.count', { 'aria-live': 'assertive' });
     el.use = h('button.use', { type: 'button', ta: 'game.use' }, el.useIcon = h('span.use-i'), h('kbd', { text: 'Space' }));
+    el.tip = h('div.use-tip', { role: 'status', hidden: true });
     el.status = h('p.status', { role: 'status' });
     el.board = h('div.board', { role: 'list' });
     el.goal = h('p.goal', { t: 'game.goal' });
@@ -70,7 +71,7 @@
     const spec = session.me < 0;
     screen.replaceChildren(h('div.game' + (spec ? '.spec' : ''), {}, cv,
       h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.bar, el.map, el.zoom, el.side, el.count,
-      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.use));
+      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.tip, spec ? null : el.use));
 
     G = {
       session, hooks, el, cv, view, render: root.Render.create(cv), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, drag: null,
@@ -200,7 +201,7 @@
     G.render.opts.left = G.open && root.innerWidth >= 1000 ? 266 : 0;
     G.render.draw(v, s.me, G.follow, G.time, s.paused ? 0 : dt, nameOf);
     if ((G.hudT -= dt) <= 0) { G.hudT = 0.1; hud(); }
-    if ((G.mapT -= dt) <= 0) { G.mapT = 0.4; root.Render.minimap(G.el.map, v, v.players[G.follow], 70); }
+    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; const b = G.render.box(); root.Render.minimap(G.el.map, v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), null, b); }
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
 
@@ -214,7 +215,7 @@
     const t = Math.ceil(v.timeLeft); put('time', e.time, Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
     e.bar.classList.toggle('last', v.phase === 'playing' && t <= 10);
     const me = v.players[s.me];
-    if (me) { if (G.shown.item !== me.item) { G.shown.item = me.item; e.useIcon.replaceChildren(...(me.item ? [Art.itemIcon(me.item, 46)] : [])); e.use.classList.toggle('ready', !!me.item); U.setLabel(e.use, me.item ? 'item.' + me.item : 'game.noitem'); } }
+    if (me) { if (G.shown.item !== me.item) { G.shown.item = me.item; e.useIcon.replaceChildren(...(me.item ? [Art.itemIcon(me.item, 52)] : [h('small', { t: 'use.none' })])); tip(me.item); e.use.classList.toggle('ready', !!me.item); U.setLabel(e.use, me.item ? 'item.' + me.item : 'game.noitem'); } }
     const key = s.paused ? 'st.paused' : v.phase === 'countdown' ? 'st.count' : v.phase === 'over' ? 'st.over' : !me ? 'st.spec' : me.stun > 0 ? 'st.stun' : me.frozen > 0 ? 'st.frozen' : me.item ? 'st.item' : 'st.go';
     if (G.shown.st !== key) { G.shown.st = key; U.setText(e.status, key); }
     const top = Math.max(...v.players.map(p => p.painted));
@@ -225,6 +226,14 @@
       if (G.shown['i' + i] !== p.item) { G.shown['i' + i] = p.item; c.it.replaceChildren(...(p.item ? [Art.itemIcon(p.item, 22)] : [])); }
       c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i);
     });
+  }
+
+  /** 撿到道具時，在按鈕旁說明名稱、效果和怎麼用；幾秒後收成只剩名稱 */
+  function tip(k) {
+    const el = G.el.tip; clearTimeout(G.tipT); el.hidden = !k; if (!k) return;
+    el.classList.remove('mini');
+    el.replaceChildren(h('b', { t: 'iname.' + k }), h('span', { t: 'ieff.' + k }), h('em', { t: root.matchMedia('(hover: none)').matches ? 'use.tap' : 'use.key' }));
+    G.tipT = setTimeout(() => el.classList.add('mini'), 5000);
   }
 
   function onEvent(e) {

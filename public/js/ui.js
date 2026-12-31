@@ -47,7 +47,7 @@
     const box = h('div.seg', { role: 'radiogroup', 'aria-labelledby': id });
     const items = opts.map(o => {
       const b = h('button.seg-b', { type: 'button', role: 'radio', on: click(() => { if (el.off) return; el.set(o.v); onChange(o.v); }) });
-      if (o.icon) b.append(o.icon);
+      if (o.icon) { b.append(o.icon); b.classList.add('pic'); }
       b.append(o.t ? h('span', { t: o.t, v: o.vars }) : h('span', { text: o.text }));
       box.append(b);
       return b;

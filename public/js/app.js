@@ -64,7 +64,7 @@
       h('div.form', {},
         U.seg('solo.size', [1, 2, 3, 4].map(v => ({ v, t: 'solo.vs', vars: { n: v } })), s.size, v => save('size', v)),
         U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => save('level', v)),
-        U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v })), s.map, v => save('map', v)),
+        U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), s.map, v => save('map', v)),
         U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), s.time, v => save('time', v)),
         U.toggle('solo.items', s.items, v => save('items', v))),
       h('div.foot', {}, U.btn('solo.start', play, 'main.big'))));
@@ -79,8 +79,8 @@
   /* ---------- 說明、紀錄、設定 ---------- */
   function how() {
     const pic = [() => Art.face(Store.profile.look, 0, 76), () => Art.canvas(76, (c, s) => { c.translate(s / 2, s / 2); c.strokeStyle = Art.INK; c.lineWidth = 6; c.lineCap = 'round'; c.lineJoin = 'round'; for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.beginPath(); c.moveTo(9, 0); c.lineTo(29, 0); c.moveTo(21, -8); c.lineTo(30, 0); c.lineTo(21, 8); c.stroke(); } }),
-      () => h('span.trio', {}, R.ITEMS.map(k => Art.itemIcon(k, 38))), () => Art.canvas(76, (c, s) => { c.fillStyle = Art.TEAM[0].main; c.beginPath(); c.arc(s / 2, s / 2, 30, 0.9, 5.4); c.lineTo(s / 2, s / 2); c.fill(); c.fillStyle = Art.TEAM[1].main; c.beginPath(); c.arc(s / 2, s / 2, 30, 5.4, 7.18); c.lineTo(s / 2, s / 2); c.fill(); })];
-    U.dialog('home.how', h('ol.how', {}, [1, 2, 3, 4].map(i => h('li', {}, h('span.how-p', {}, pic[i - 1]()), h('div', {}, h('h3', { t: 'how.' + i + 't' }), h('p', { t: 'how.' + i }))))));
+      () => h('span.use.ready.demo', {}, Art.itemIcon('bomb', 40)), () => Art.canvas(76, (c, s) => { c.fillStyle = Art.TEAM[0].main; c.beginPath(); c.arc(s / 2, s / 2, 30, 0.9, 5.4); c.lineTo(s / 2, s / 2); c.fill(); c.fillStyle = Art.TEAM[1].main; c.beginPath(); c.arc(s / 2, s / 2, 30, 5.4, 7.18); c.lineTo(s / 2, s / 2); c.fill(); })];
+    U.dialog('home.how', h('ol.how', {}, [1, 2, 3, 4].map(i => h('li', {}, h('span.how-p', {}, pic[i - 1]()), h('div', {}, h('h3', { t: 'how.' + i + 't' }), h('p', { t: 'how.' + i }), i === 3 ? h('ul.how-i', {}, R.ITEMS.map(k => h('li', {}, Art.itemIcon(k, 34), h('span', {}, h('b', { t: 'iname.' + k }), ' ', h('span', { t: 'ieff.' + k }))))) : null)))));
   }
   const bucket = k => { const [m, l, t] = k.split('|'); return [h('span', { t: 'rec.' + m }), l === 'all' ? null : h('span', { t: 'lv.' + l }), h('span', { t: 'sec', v: { n: t } })]; };
   function records() {
