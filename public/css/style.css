@@ -303,3 +303,12 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
   .roompage > * { max-width: 1160px; } .r-side .set { grid-template-columns: 1fr 1fr; gap: 12px 18px; } .r-side .set .field { grid-column: 1 / -1; } .room-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; padding-bottom: 20px; } .r-side { grid-column: 2; grid-row: 1 / span 2; } .r-chat { grid-column: 1; }
   .r-side .room-foot { position: sticky; bottom: 0; border: 0; padding: 8px 0 calc(6px + var(--sb)); } .room-foot .btn.main { flex: 1 1 200px; min-height: 64px; font-size: 24px; }
 }
+.solo .r-side .field { margin: 0; }
+/* 手機直向的線上對局：快速訊息單行橫向捲動，聊天區不再佔滿下半畫面 */
+@media (max-width: 600px) and (orientation: portrait) {
+  .side .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .side .quick::-webkit-scrollbar { display: none; }
+  .side .chip { flex: none; min-height: 34px; font-size: 13px; }
+  .side .chat-log { min-height: 70px; }
+  .side .chat-f .input { min-height: 40px; }
+}

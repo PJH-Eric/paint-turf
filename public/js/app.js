@@ -61,23 +61,7 @@
   App.hubUrl = hubUrl;
 
   /* ---------- 單人 ---------- */
-  /** 各隊人數：四個隊色各有加減鈕，不會按出無法開始的組合 */
-  function teamPick(sizes, onChange) {
-    const total = () => sizes.reduce((a, b) => a + b, 0), sum = h('span');
-    const rows = sizes.map((_, t) => {
-      const n = h('b.tp-n', { 'aria-live': 'polite' }), set = d => { sizes[t] += d; paint(); onChange(sizes.slice()); };
-      const note = h('small', { t: t ? 'solo.out' : 'solo.yours' });
-      const less = U.iconBtn('minus', 'solo.less', () => set(-1)), more = U.iconBtn('plus', 'solo.more', () => set(1));
-      return { n, note, less, more, el: h('div.tp.t' + t, { role: 'group', ta: 'team.' + t }, Art.face(t ? Art.LOOKS[t * 2 % Art.LOOKS.length] : Store.profile.look, t, 40), h('span.tp-t', {}, h('b', { t: 'team.' + t }), note), h('span.tp-c', {}, less, n, more)) };
-    });
-    function paint() {
-      const on = sizes.filter(Boolean).length;
-      rows.forEach((r, t) => { r.n.textContent = sizes[t]; r.less.disabled = sizes[t] <= (t ? 0 : 1) || (sizes[t] === 1 && on <= 2); r.more.disabled = total() >= R.MAX_PLAYERS; r.el.classList.toggle('none', !sizes[t]); r.note.hidden = t > 0 && sizes[t] > 0; });
-      U.setText(sum, 'solo.total', { n: total(), max: R.MAX_PLAYERS });
-    }
-    paint();
-    return h('div.field.teams', {}, h('div.field-l', {}, h('span', { t: 'solo.size' }), sum), h('div.tps', {}, rows.map(r => r.el)));
-  }
+  /** 單人設定：左邊是座位卡（和線上房間一樣），右邊是角色與對局設定，底部是開始 */
   /** 目前的角色與更換按鈕 */
   function hero(after) {
     const pic = h('span.hero-pic'), name = h('b'), paint = () => { pic.replaceChildren(Art.face(Store.profile.look, 0, 60, { happy: true })); U.setText(name, 'look.' + Store.profile.look); }; paint();
@@ -85,15 +69,42 @@
   }
   function solo() {
     const s = Store.solo, save = (k, v) => { s[k] = v; Store.save('solo'); };
-    App.show('solo', () => h('div.page.solo', {}, App.bar('solo.title', App.home),
-      h('div.form', {},
-        hero(() => { const old = document.querySelector('.tp.t0 canvas'); if (old) old.replaceWith(Art.face(Store.profile.look, 0, 40)); }),
-        teamPick(Game.teamSizes(s.teams), v => save('teams', v)),
-        U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => save('level', v)),
-        U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), s.map, v => save('map', v)),
-        U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), s.time, v => save('time', v)),
-        U.toggle('solo.items', s.items, v => save('items', v))),
-      h('div.foot', {}, U.btn('solo.start', play, 'main.big'))));
+    const sizes = Game.teamSizes(s.teams), total = () => sizes.reduce((a, b) => a + b, 0);
+    const on = () => sizes.filter(Boolean).length;
+    /* 與原本相同的限制：自己那隊至少 1 人、至少兩隊有人 */
+    const canLess = t => sizes[t] > (t ? 0 : 1) && (sizes[t] > 1 || on() > 2);  /* 移除後至少還要兩隊有人 */
+    const aiLook = (t, k) => Art.LOOKS[(t * 3 + k + 1) % Art.LOOKS.length];
+    const ui = { seats: h('div.seats', { role: 'list' }), count: h('small') };
+    const change = (t, d) => { sizes[t] += d; save('teams', sizes.slice()); paint(); };
+    function paint() {
+      const n = total(), addable = n < R.MAX_PLAYERS, cards = [];
+      sizes.forEach((c, t) => {
+        if (t === 0) cards.push(h('div.seat.t0.me', { role: 'listitem' }, h('div.seat-b', { title: App.name() }, h('span.seat-pic', {}, Art.face(Store.profile.look, 0, 96, { happy: true }), h('i.crown', { 'aria-hidden': 'true', html: Art.ICON.star })), h('b', { text: App.name() }), h('small', { t: 'pl.you' }))));
+        const ai = t ? c : c - 1;
+        for (let k = 0; k < ai; k++) {
+          const look = aiLook(t, k), fn = canLess(t) ? () => change(t, -1) : null;
+          const body = [h('span.seat-pic', {}, Art.face(look, t, 96), h('i.ai', { text: 'AI' }), fn ? h('i.more', { 'aria-hidden': 'true', html: Art.ICON.close }) : null), h('b', { t: 'look.' + look }), h('small', { t: 'lv.' + s.level })];
+          cards.push(h('div.seat.t' + t, { role: 'listitem' }, fn ? h('button.seat-b', { type: 'button', ta: 'solo.less', on: U.click(fn) }, body) : h('div.seat-b', {}, body)));
+        }
+        if (addable) cards.push(h('div.seat.none.t' + t, { role: 'listitem' }, h('button.seat-b', { type: 'button', ta: 'solo.more', on: U.click(() => change(t, 1)) }, h('span', { html: Art.ICON.plus }))));
+      });
+      ui.seats.replaceChildren(...cards);
+      U.setText(ui.count, 'solo.total', { n, max: R.MAX_PLAYERS });
+    }
+    App.show('solo', () => {
+      paint();
+      return h('div.page.roompage.solo', {}, App.bar('solo.title', App.home),
+        h('div.room-cols', {},
+          h('section.r-seats', {}, h('h2', {}, h('span', { t: 'solo.size' }), ui.count), ui.seats),
+          h('section.r-side', {},
+            h('div.box', {}, hero(paint)),
+            h('div.box', {},
+              U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => save('level', v)),
+              U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), s.map, v => save('map', v)),
+              U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), s.time, v => save('time', v)),
+              U.toggle('solo.items', s.items, v => save('items', v))))),
+        h('div.room-foot', {}, U.btn('solo.start', play, 'main')));
+    });
   }
   function play() {
     const s = Game.localSession(Object.assign({ name: App.name(), look: Store.profile.look }, Store.solo));
