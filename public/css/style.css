@@ -418,3 +418,11 @@ body[data-screen=game] #tools { display: none; }
   .minimap { top: calc(164px + var(--st)); } .side { top: calc(160px + var(--st)); }
   .chat-log { height: 96px; } .seat.none .seat-b { min-height: 52px; }
 }
+
+/* 小調：場景選項 3+2 兩排、首頁不顯示底部膠囊捲軸、結算「你」徽章、角色/暱稱並列 */
+.seg-b.pic { flex: 1 1 30%; }
+body[data-screen=home] .sc-track.h { display: none; }
+.home { overflow: hidden; }
+.res-list em.you { background: var(--red, #d94f30); display: inline-block; }
+.hero-names { display: inline-flex; flex-direction: column; line-height: 1.25; }
+.hero-names small { color: var(--soft); font-size: 12px; font-weight: 700; }
