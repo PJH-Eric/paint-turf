@@ -14,12 +14,13 @@
    * 依照蓋印順序把圓畫進 8×8 單位的離屏畫布；離開視野的區塊會回收，需要時再重放。
    * main＝表面（橘隊圓點、藍綠隊斜紋，不只靠顏色分辨），dark＝往下偏移畫出來的厚度。
    */
-  function paintLayer() {
-    const SZ = R.CHUNK * PX, live = new Map();
+  function paintLayer(mini) {
+    const px = mini || PX, grow = mini ? 1.6 : 0, SZ = R.CHUNK * px, live = new Map();
     let index = new Map(), read = 0, tick = 0;
     const pats = [0, 1].map(t => {
       const p = document.createElement('canvas'); p.width = p.height = 40; const g = p.getContext('2d');
       g.fillStyle = Art.TEAM[t].main; g.fillRect(0, 0, 40, 40);
+      if (mini) return p;
       if (t === 0) { g.fillStyle = 'rgba(255,226,190,.42)'; for (const [x, y] of [[10, 10], [30, 30]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } }
       else { g.strokeStyle = 'rgba(214,255,250,.3)'; g.lineWidth = 4; g.beginPath(); for (const o of [-40, 0, 40]) { g.moveTo(o - 5, 45); g.lineTo(o + 45, -5); } g.stroke(); }
       return p;
@@ -27,7 +28,7 @@
     function sync(st) {
       if (st.length < read) { live.clear(); index = new Map(); read = 0; }
       for (; read + 3 < st.length; read += 4) {
-        const x = st[read + 1] / R.FIX, y = st[read + 2] / R.FIX, r = st[read + 3] / R.FIX;
+        const x = st[read + 1] / R.FIX, y = st[read + 2] / R.FIX, r = st[read + 3] / R.FIX + grow / px;
         for (let cy = Math.floor((y - r) / R.CHUNK); cy <= Math.floor((y + r) / R.CHUNK); cy++) for (let cx = Math.floor((x - r) / R.CHUNK); cx <= Math.floor((x + r) / R.CHUNK); cx++) {
           const k = R.keyOf(cx, cy); let l = index.get(k); if (!l) index.set(k, l = []); l.push(read);
         }
@@ -44,9 +45,9 @@
       }
       e.used = tick;
       for (; e.n < list.length; e.n++) {
-        const i = list[e.n], t = st[i], x = (st[i + 1] / R.FIX - cx * R.CHUNK) * PX, y = (st[i + 2] / R.FIX - cy * R.CHUNK) * PX, r = st[i + 3] / R.FIX * PX;                    /* 表面多畫 0.8px，蓋掉舊顏色邊緣的反鋸齒殘線 */
+        const i = list[e.n], t = st[i], x = (st[i + 1] / R.FIX - cx * R.CHUNK) * px, y = (st[i + 2] / R.FIX - cy * R.CHUNK) * px, r = st[i + 3] / R.FIX * px;                    /* 表面多畫 0.8px，蓋掉舊顏色邊緣的反鋸齒殘線 */
         e.mainC.fillStyle = e.pat[t]; e.mainC.beginPath(); e.mainC.arc(x, y, r + 0.8, 0, 7); e.mainC.fill();
-        e.darkC.fillStyle = Art.TEAM[t].dark; e.darkC.beginPath(); e.darkC.arc(x, y, r, 0, 7); e.darkC.fill();
+        e.darkC.fillStyle = mini ? Art.TEAM[t].deep : Art.TEAM[t].dark; e.darkC.beginPath(); e.darkC.arc(x, y, r + grow, 0, 7); e.darkC.fill();
       }
       return e;
     }
@@ -253,22 +254,84 @@
   }
 
   /** 小地圖：range 給定時以 center 為中心，否則縮放到剛好放得下整張畫作（結算、分享圖） */
-  function minimap(cv, view, center, range, size, box) {
+  function rocks(c, view, X, Y, k, bx0, bx1, by0, by1) {
+    const scene = Scene.get(view.map);
+    for (let q = Math.floor(by0 / R.CHUNK); q <= Math.floor(by1 / R.CHUNK); q++) for (let p = Math.floor(bx0 / R.CHUNK); p <= Math.floor(bx1 / R.CHUNK); p++) for (const b of R.rocksIn(view, p, q)) {
+      const r = Math.max(1.4, b.r * k); c.fillStyle = 'rgba(40,24,48,.22)'; c.beginPath(); c.arc(X(b.x) + 0.8, Y(b.y) + 1.2, r, 0, 7); c.fill(); c.fillStyle = scene.map; c.beginPath(); c.arc(X(b.x), Y(b.y), r, 0, 7); c.fill();
+    }
+  }
+  /* 對局中用畫面上平滑過的位置，結算與分享圖用規則裡的位置 */
+  const px = p => (p.rx == null ? p.x : p.rx), py = p => (p.ry == null ? p.y : p.ry);
+  /** 小地圖頭像：畫一次就留著用；朝向只分左、中、右 */
+  const heads = new Map();
+  function head(p, me, z) {
+    const f = Math.round(p.fx), key = p.look + p.team + (me ? 1 : 0) + f; let e = heads.get(key);
+    if (!e) {
+      const S = z * 2 + 6, o = S / 2, D = Math.max(1, Math.min(2, root.devicePixelRatio || 1)); e = document.createElement('canvas'); e.width = e.height = S * D; heads.set(key, e);
+      const c = e.getContext('2d'); c.scale(D, D); c.fillStyle = me ? '#fff' : Art.TEAM[p.team].light; c.strokeStyle = Art.TEAM[p.team].deep; c.lineWidth = me ? 2.5 : 1.8;
+      c.beginPath(); if (p.team) c.roundRect(o - z, o - z, z * 2, z * 2, 5); else c.arc(o, o, z, 0, 7); c.fill(); c.stroke();
+      Art.monster(c, o, o + z * 0.72, z * 1.55, p.look, p.team, { fx: f, fy: 0, t: 1 });
+    }
+    return e;
+  }
+  /** 視野框、道具、玩家頭像；center 是跟隨的玩家（整張總覽時為 null） */
+  function marks(c, view, center, X, Y, k, w, h, box) {
+    const scene = Scene.get(view.map);
+    if (center && box) { c.strokeStyle = scene.dark ? 'rgba(255,255,255,.75)' : 'rgba(58,38,54,.5)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(X(px(center)) - box.w * k / 2, Y(py(center)) - box.h * k / 2, box.w * k, box.h * k, 5); c.stroke(); }
+    if (center) for (const it of view.items) { const x = X(it.x), y = Y(it.y); if (x > 4 && y > 4 && x < w - 4 && y < h - 4) { c.fillStyle = '#ffd34d'; c.strokeStyle = Art.INK; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.stroke(); Art.item(c, it.k, x, y, 11); } }
+    /* 玩家：小怪獸頭像，自己最大、有白圈；超出範圍的貼在邊緣 */
+    const list = view.players.filter(p => !p.gone).sort((a, b) => (center && a.slot === center.slot) - (center && b.slot === center.slot) || py(a) - py(b));
+    for (const p of list) {
+      const me = center && center.slot === p.slot, z = me ? 11 : 8, x = Math.max(z + 2, Math.min(w - z - 2, X(px(p)))), y = Math.max(z + 2, Math.min(h - z - 2, Y(py(p))));
+      c.drawImage(head(p, me, z), x - z - 3, y - z - 3, z * 2 + 6, z * 2 + 6);
+    }
+  }
+
+  /** 對局中的小地圖：底圖約每 0.12 秒只補上新顏料，每一格再依角色位置平移並畫上頭像，所以移動是連續的 */
+  function radar(cv) {
+    const layer = paintLayer(8), base = document.createElement('canvas'), b = base.getContext('2d'), PAD = 5;
+    let at = null, age = 0, lw = 0, lh = 0, sizeT = 0;
+    function rebuild(view, cx, cy, k, w, h, d) {
+      const bw = w + PAD * 2 * k, bh = h + PAD * 2 * k, pw = Math.ceil(bw * d), ph = Math.ceil(bh * d);
+      if (base.width !== pw || base.height !== ph) { base.width = pw; base.height = ph; }
+      b.setTransform(d, 0, 0, d, 0, 0); b.fillStyle = Scene.get(view.map).ground; b.fillRect(0, 0, bw + 1, bh + 1);
+      const X = x => (x - cx) * k + bw / 2, Y = y => (y - cy) * k + bh / 2;
+      const x0 = Math.floor(cx - bw / 2 / k), x1 = Math.ceil(cx + bw / 2 / k), y0 = Math.floor(cy - bh / 2 / k), y1 = Math.ceil(cy + bh / 2 / k);
+      Scene.ground(b, view.map, { sx: X, sy: Y, ts: k, x0, x1, y0, y1 }, true);
+      const st = view.canvas.strokes, parts = []; layer.sync(st);
+      const snap = v => Math.round(v * d) / d;
+      for (let q = Math.floor(y0 / R.CHUNK); q <= Math.floor(y1 / R.CHUNK); q++) for (let p = Math.floor(x0 / R.CHUNK); p <= Math.floor(x1 / R.CHUNK); p++) { const e = layer.get(p, q, st); if (e) parts.push([e, snap(X(p * R.CHUNK)), snap(Y(q * R.CHUNK)), snap(X((p + 1) * R.CHUNK)), snap(Y((q + 1) * R.CHUNK))]); }
+      for (const m of ['dark', 'main']) for (const [e, l, t, r, u] of parts) b.drawImage(e[m], l, t, r - l, u - t);
+      layer.sweep();
+      rocks(b, view, X, Y, k, x0, x1, y0, y1);
+      at = { cx, cy, k, bw, bh, d }; age = 0;
+    }
+    return function (view, center, range, box, dt) {
+      const d = Math.min(2, root.devicePixelRatio || 1), c = cv.getContext('2d');
+      if ((sizeT -= dt) <= 0) { sizeT = 0.25; lw = cv.clientWidth; lh = cv.clientHeight; }
+      const w = lw, h = lh; if (!w) return;
+      if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); at = null; }
+      const cx = px(center), cy = py(center), k = Math.min(w, h) / range; age += dt;
+      if (!at || age > 0.12 || at.d !== d || k < at.k * 0.9 || k > at.k * 1.1 || Math.hypot(cx - at.cx, cy - at.cy) > PAD * 0.8) rebuild(view, cx, cy, k, w, h, d);
+      const z = k / at.k; c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = Scene.get(view.map).ground; c.fillRect(0, 0, w, h);
+      c.drawImage(base, 0, 0, at.bw * d, at.bh * d, w / 2 + (at.cx - cx) * k - at.bw * z / 2, h / 2 + (at.cy - cy) * k - at.bh * z / 2, at.bw * z, at.bh * z);
+      marks(c, view, center, x => (x - cx) * k + w / 2, y => (y - cy) * k + h / 2, k, w, h, box);
+    };
+  }
+
+  /** 整場總覽（結算與分享圖），縮放到剛好放下所有顏料 */
+  function minimap(cv, view, size) {
     const d = size && size.d || Math.min(2, root.devicePixelRatio || 1), c = cv.getContext('2d');
     const w = size ? size.w : cv.clientWidth, h = size ? size.h : cv.clientHeight;
     if (!w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     c.setTransform(d, 0, 0, d, 0, 0);
     const scene = Scene.get(view.map); c.fillStyle = scene.ground; c.fillRect(0, 0, w, h);
-    let cx, cy, k;
     const st = view.canvas.strokes, F = R.FIX;
-    if (range) { cx = center.x; cy = center.y; k = Math.min(w, h) / range; }
-    else {
-      let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
-      for (let i = 0; i < st.length; i += 4) { a = Math.min(a, st[i + 1] / F); b = Math.max(b, st[i + 1] / F); e = Math.min(e, st[i + 2] / F); g = Math.max(g, st[i + 2] / F); }
-      if (a === Infinity) { a = -8; b = 8; e = -5; g = 5; }
-      cx = (a + b) / 2; cy = (e + g) / 2; k = Math.min(w / (b - a + 5), h / (g - e + 5), 14);
-    }
+    let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
+    for (let i = 0; i < st.length; i += 4) { a = Math.min(a, st[i + 1] / F); b = Math.max(b, st[i + 1] / F); e = Math.min(e, st[i + 2] / F); g = Math.max(g, st[i + 2] / F); }
+    if (a === Infinity) { a = -8; b = 8; e = -5; g = 5; }
+    const cx = (a + b) / 2, cy = (e + g) / 2, k = Math.min(w / (b - a + 5), h / (g - e + 5), 14);
     const X = x => (x - cx) * k + w / 2, Y = y => (y - cy) * k + h / 2;
     /* 場景底色與障礙物 */
     const bx0 = Math.floor(cx - w / 2 / k), bx1 = Math.ceil(cx + w / 2 / k), by0 = Math.floor(cy - h / 2 / k), by1 = Math.ceil(cy + h / 2 / k), wide = (bx1 - bx0) * (by1 - by0) > 60000;
@@ -284,20 +347,9 @@
       }
       if (team >= 0) c.fill();
     }
-    if (!wide) for (let q = Math.floor(by0 / R.CHUNK); q <= Math.floor(by1 / R.CHUNK); q++) for (let p = Math.floor(bx0 / R.CHUNK); p <= Math.floor(bx1 / R.CHUNK); p++) for (const b of R.rocksIn(view, p, q)) {
-      const r = Math.max(1.4, b.r * k); c.fillStyle = 'rgba(40,24,48,.22)'; c.beginPath(); c.arc(X(b.x) + 0.8, Y(b.y) + 1.2, r, 0, 7); c.fill(); c.fillStyle = scene.map; c.beginPath(); c.arc(X(b.x), Y(b.y), r, 0, 7); c.fill();
-    }
-    if (range && box) { c.strokeStyle = scene.dark ? 'rgba(255,255,255,.75)' : 'rgba(58,38,54,.5)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(X(center.x) - box.w * k / 2, Y(center.y) - box.h * k / 2, box.w * k, box.h * k, 5); c.stroke(); }
-    if (range) for (const it of view.items) { const x = X(it.x), y = Y(it.y); if (x > 4 && y > 4 && x < w - 4 && y < h - 4) { c.fillStyle = '#ffd34d'; c.strokeStyle = Art.INK; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.stroke(); Art.item(c, it.k, x, y, 11); } }
-    /* 玩家：小怪獸頭像，自己最大、有白圈；超出範圍的貼在邊緣 */
-    const list = view.players.filter(p => !p.gone).sort((a, b) => (center && a.slot === center.slot) - (center && b.slot === center.slot) || a.y - b.y);
-    for (const p of list) {
-      const me = center && center.slot === p.slot, z = me ? 11 : 8, x = Math.max(z + 2, Math.min(w - z - 2, X(p.x))), y = Math.max(z + 2, Math.min(h - z - 2, Y(p.y)));
-      c.fillStyle = me ? '#fff' : Art.TEAM[p.team].light; c.strokeStyle = Art.TEAM[p.team].deep; c.lineWidth = me ? 2.5 : 1.8;
-      c.beginPath(); if (p.team) c.roundRect(x - z, y - z, z * 2, z * 2, 5); else c.arc(x, y, z, 0, 7); c.fill(); c.stroke();
-      Art.monster(c, x, y + z * 0.72, z * 1.55, p.look, p.team, { fx: p.fx, fy: 0, t: 1 });
-    }
+    if (!wide) rocks(c, view, X, Y, k, bx0, bx1, by0, by1);
+    marks(c, view, null, X, Y, k, w, h, null);
   }
 
-  root.Render = { create, minimap };
+  root.Render = { create, minimap, radar };
 })(typeof self !== 'undefined' ? self : this);

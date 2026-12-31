@@ -74,7 +74,7 @@
       spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.tip, spec ? null : el.use));
 
     G = {
-      session, hooks, el, cv, view, render: root.Render.create(cv), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, drag: null,
+      session, hooks, el, cv, view, render: root.Render.create(cv), radar: root.Render.radar(el.map), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, drag: null,
       follow: spec ? 0 : session.me, inp: { x: 0, y: 0 }, open: false, lastSent: '', cards: [], result: null
     };
     for (const p of view.players) { p.rx = p.x; p.ry = p.y; }
@@ -201,7 +201,8 @@
     G.render.opts.left = G.open && root.innerWidth >= 1000 ? 266 : 0;
     G.render.draw(v, s.me, G.follow, G.time, s.paused ? 0 : dt, nameOf);
     if ((G.hudT -= dt) <= 0) { G.hudT = 0.1; hud(); }
-    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; const b = G.render.box(); root.Render.minimap(G.el.map, v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), null, b); }
+    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; }
+    { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, dt); }
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
 
@@ -303,7 +304,7 @@
     if (h2.room) foot.push(U.btn('res.room', act(h2.room), ''));
     foot.push(U.btn('res.home', act(h2.home), 'ghost'), U.btn('res.share', () => root.Share.open({ res, title, map: G.view, me: s.me, nameOf, pct, area }), 'ghost'));
     G.dlg = U.dialog(title, body, { cls: 'res', locked: true, clear: true, foot });
-    const paintMap = () => { if (G) root.Render.minimap(pic, G.view, null, 0); };
+    const paintMap = () => { if (G) root.Render.minimap(pic, G.view); };
     paintMap(); requestAnimationFrame(paintMap);
   }
 
