@@ -179,6 +179,13 @@
     on(root, 'blur', () => { G.keys = {}; });
     on(doc, 'visibilitychange', () => { G.keys = {}; if (doc.hidden && G.session.kind === 'solo' && !G.over && !G.session.paused) pause(); });
     on(G.cv, 'wheel', e => { e.preventDefault(); if (!U.stack.length) zoom(-Math.max(-1, Math.min(1, e.deltaY / 100))); }, { passive: false });
+    /* 雙指捏合縮放鏡頭（手機沒有 +/- 按鈕，平板/桌機也能用） */
+    const pts = new Map(); let pinch = null;
+    const pinchDist = () => { const a = [...pts.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+    on(G.cv, 'pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { pinch = { d: pinchDist(), z: Number(Store.settings.zoom) || 1 }; G.drag = null; } });
+    on(G.cv, 'pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch && pts.size >= 2 && pinch.d > 0) zoomTo(pinch.z * pinchDist() / pinch.d); });
+    const pinchEnd = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+    on(G.cv, 'pointerup', pinchEnd); on(G.cv, 'pointercancel', pinchEnd);
     if (G.session.me < 0) return;
     /* 場景任何地方按住拖曳就能移動，畫面上不顯示搖桿 */
     const move = e => {
@@ -188,7 +195,7 @@
       if (m > 60) { s.x += dx * (1 - 60 / m); s.y += dy * (1 - 60 / m); }
     };
     const start = e => {
-      if (G.drag || (e.pointerType === 'mouse' && e.button)) return;
+      if (G.drag || pts.size > 1 || (e.pointerType === 'mouse' && e.button)) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
       G.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; if (G.el.drag) G.el.drag.classList.add('gone');
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -201,10 +208,14 @@
   }
 
   /** 放大縮小：step 為 +1／-1（滾輪可以是小數），0 只套用已存的倍率 */
-  function zoom(step) {
-    const z = Math.max(ZOOM[0], Math.min(ZOOM[1], (Number(Store.settings.zoom) || 1) * Math.pow(1.2, step)));
-    if (step) { Store.settings.zoom = Math.round(z * 1000) / 1000; Store.save('settings'); }
+  function zoomTo(v) {
+    const z = Math.max(ZOOM[0], Math.min(ZOOM[1], v));
+    Store.settings.zoom = Math.round(z * 1000) / 1000; Store.save('settings');
     G.render.opts.zoom = z; G.el.zin.disabled = z >= ZOOM[1]; G.el.zout.disabled = z <= ZOOM[0];
+  }
+  function zoom(step) {
+    if (!step) { const z = Math.max(ZOOM[0], Math.min(ZOOM[1], Number(Store.settings.zoom) || 1)); G.render.opts.zoom = z; G.el.zin.disabled = z >= ZOOM[1]; G.el.zout.disabled = z <= ZOOM[0]; return; }
+    zoomTo((Number(Store.settings.zoom) || 1) * Math.pow(1.2, step));
   }
 
   function use() {
@@ -266,10 +277,10 @@
     /* 文字與排版的更新比畫布貴，每 0.2 秒一次；撿到或用掉道具時立刻更新 */
     let busy = false; const held = v.players[s.me] && v.players[s.me].item;
     if ((G.hudT -= dt) <= 0 || held !== G.held) { busy = true; G.hudT = 0.2; G.held = held; hud(); }
-    else if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
+    else if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = zr.width ? [cr.right - zr.left, zr.bottom - cr.top] : [0, 0]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
     /* 裝置吃力時小地圖隔一格畫一次 */
     G.mapDt = (G.mapDt || 0) + dt; G.odd = !G.odd;
-    if (G.odd || !(G.lag > 18)) { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, G.mapDt, busy || G.lag > 18); G.mapDt = 0; }      /* 剛更新過文字的這一格不重建小地圖底圖 */
+    if (G.el.map.clientWidth && (G.odd || !(G.lag > 18))) { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, G.mapDt, busy || G.lag > 18); G.mapDt = 0; }      /* 剛更新過文字的這一格不重建小地圖底圖 */
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
 
