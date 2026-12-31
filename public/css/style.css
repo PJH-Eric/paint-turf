@@ -449,3 +449,19 @@ html, body { height: 100dvh; }
 @media (max-width: 600px), (max-height: 480px) and (max-width: 900px) {
   .minimap, .zoom { display: none; }
 }
+
+/* 結算彈窗不超出視窗：遮罩欄寬鎖定、內容可縮小，排名兩欄與按鈕完整顯示 */
+.mask { grid-template-columns: minmax(0, 1fr); }
+.dialog { max-width: 100%; min-width: 0; justify-self: center; }
+.dialog-body { overflow-x: hidden; }
+.result, .res-cols, .res-list, .res-share { min-width: 0; max-width: 100%; }
+.res-share span { flex: 1 1 0; min-width: 0; }
+.res-cols.big { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+.big .res-list { min-width: 0; }
+.res-list .who b { overflow-wrap: anywhere; }
+.dialog.res .dialog-foot .btn { min-width: 0; }
+@media (max-width: 700px) {
+  .res-cols.big { grid-template-columns: minmax(0, 1fr); }
+  .big .res-list { grid-auto-columns: minmax(0, 1fr); }
+  .dialog.res .dialog-foot .btn { flex: 1 1 0; }
+}
