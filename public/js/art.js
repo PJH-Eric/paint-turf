@@ -137,6 +137,7 @@
   const ICON = {
     gear: svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'),
     globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
     back: svg('<path d="M14.5 5l-7 7 7 7"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     pause: svg('<path d="M8.5 6v12M15.5 6v12"/>'), panel: svg('<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 5v14"/>'),
     swap: svg('<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), lock: svg('<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/>'),

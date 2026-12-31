@@ -24,7 +24,7 @@
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   function createBrain(level, seed) {
-    return { level: LEVELS[level] ? level : 'normal', rand: Rules.rng(seed >>> 0), t: 0, path: [], held: 0, rest: 0 };
+    return { level: LEVELS[level] ? level : 'normal', rand: Rules.rng(seed >>> 0), t: 0, path: [], held: 0, rest: 0, dir: null };
   }
 
   /** 每走到一點時，周圍可搶的面積 */
@@ -88,6 +88,13 @@
     return b.held > 6 || s.timeLeft < 3;
   }
 
+  /** 兩點之間能不能直直走過去 */
+  function clear(s, x0, y0, x1, y1) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.4);
+    for (let i = 1; i <= n; i++) if (Rules.blocked(s, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.3)) return false;
+    return true;
+  }
+
   /** 回傳這一步的輸入 { x, y, use } */
   function think(b, s, p, dt) {
     if (s.phase !== 'playing' || p.gone || p.stun > 0 || p.frozen > 0) return { x: 0, y: 0, use: false };
@@ -101,12 +108,16 @@
     }
     const use = wantUse(b, s, p, dt);
     let x = 0, y = 0;
-    while (b.path.length) {
-      const c = b.path[0], cx = Rules.xOf(c) + 0.5, cy = Rules.yOf(c) + 0.5;
-      const dx = cx - p.x, dy = cy - p.y, d = Math.hypot(dx, dy);
-      if (d < 0.22) { b.path.shift(); continue; }
-      x = dx / d * cfg.speed; y = dy / d * cfg.speed;
-      break;
+    /* 路徑點只是參考：看得到後面的點就斜切過去，走任意角度而不是直角轉彎 */
+    const at = k => [Rules.xOf(b.path[k]) + 0.5, Rules.yOf(b.path[k]) + 0.5];
+    while (b.path.length) { const [cx, cy] = at(0); if (Math.hypot(cx - p.x, cy - p.y) >= (b.path.length > 1 ? 0.7 : 0.4)) break; b.path.shift(); }
+    if (b.path.length) {
+      let k = Math.min(3, b.path.length - 1);
+      while (k > 0 && !clear(s, p.x, p.y, ...at(k))) k--;
+      b.path.splice(0, k);
+      const [cx, cy] = at(0), want = Math.atan2(cy - p.y, cx - p.x), d = b.dir == null ? 0 : Math.atan2(Math.sin(want - b.dir), Math.cos(want - b.dir));
+      b.dir = b.dir == null || Math.abs(d) > 2.4 ? want : b.dir + Math.sign(d) * Math.min(Math.abs(d), 10 * dt);
+      x = Math.cos(b.dir) * cfg.speed; y = Math.sin(b.dir) * cfg.speed;
     }
     if (!b.path.length) b.t = Math.min(b.t, 0.05);
     if (b.rest > 0) { x = 0; y = 0; }

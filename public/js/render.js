@@ -63,7 +63,8 @@
     const layer = paintLayer();
     let fx = [], shake = 0;
     let weave = null;
-    const o = { reduce: false, left: 0 };     /* left：左側資訊欄占的寬度，鏡頭往右讓開 */
+    const o = { reduce: false, left: 0, zoom: 1 };
+    let zoom = 0;     /* left：左側資訊欄占的寬度，鏡頭往右讓開 */
 
     function resize() {
       const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, root.devicePixelRatio || 1);
@@ -71,7 +72,7 @@
       const bw = Math.round(w * d), bh = Math.round(h * d);
       if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
       W = w; H = h; c.setTransform(d, 0, 0, d, 0, 0);
-      ts = Math.max(24, Math.sqrt(W * H / (FLAT * VIEW_TILES)));
+      ts = Math.max(24, Math.sqrt(W * H / (FLAT * VIEW_TILES))) * zoom;
     }
     const sx = x => (x - cam.x) * ts + W / 2 + off, sy = y => (y - cam.y) * ts * FLAT + H / 2;
 
@@ -100,6 +101,7 @@
 
     /** view：遊戲狀態；me：自己的席位（觀戰為 -1）；follow：鏡頭跟隨的席位 */
     function draw(view, me, follow, time, dt, nameOf) {
+      zoom = zoom && !o.reduce ? zoom + (o.zoom - zoom) * (1 - Math.exp(-dt * 12)) : o.zoom;
       resize();
       if (!W) return;
       const f = view.players[follow] || view.players[0];

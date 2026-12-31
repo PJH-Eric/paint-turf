@@ -50,11 +50,16 @@ async function screens(b, url, w, h, touch, lang) {
 }
 
 async function solo(b, url) {
-  const p = await b.page({ w: 1024, h: 768 }), F = "Game.session.view"; await p.init('window.PT_FAST=6;'); await p.goto(url + '/?lang=zh-Hant');
+  const p = await b.page({ w: 1024, h: 768 }), F = "Game.session.view"; await p.init('window.PT_FAST=9;'); await p.goto(url + '/?lang=zh-Hant');
   await p.tap('home.solo'); await p.eval("Store.solo.size=1;Store.solo.level='easy'"); await p.tap('solo.start');
   check(await p.eval("!!document.querySelector('.count span')"), 'solo 沒有倒數'); await p.until(F + ".phase==='playing'");
   const x = await p.eval(F + '.players[0].x'); await p.key('keyDown', 'ArrowDown'); await sleep(700); await p.key('keyUp', 'ArrowDown'); check(await p.eval(F + '.players[0].y>1'), 'solo 鍵盤不能動');
-  await p.mouse('mousePressed', 500, 500); await p.mouse('mouseMoved', 400, 500); await sleep(600); check(await p.eval(F + '.players[0].x<' + (x - 1)), 'solo 拖曳不能動'); await p.mouse('mouseReleased', 400, 500);
+  const Z = 'Store.settings.zoom'; await p.key('keyDown', 'Equal', '+', 187); await p.key('keyUp', 'Equal', '+', 187); check(await p.eval(Z) === 1.2, '＋鍵不能放大'); await p.tap('game.zoomout'); await p.tap('game.zoomout'); check(await p.eval(Z + '<0.9&&' + Z + '>0.8'), '－按鈕不能縮小');
+  for (let i = 0; i < 8; i++) await p.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 400, deltaX: 0, deltaY: 100 }); await sleep(150); check(await p.eval(Z + "===0.5&&document.querySelector('[data-ta=\"game.zoomout\"]').disabled"), '滾輪或縮小下限不對'); await sleep(500); await p.shot(path.join(OUT, 'zoom-out.png')); await p.eval(Z + '=1;Game.applySettings()');
+  await p.mouse('mousePressed', 600, 400);
+  for (const deg of [20, 75, 130, 200, 290, 340]) { const a = deg * Math.PI / 180; await p.mouse('mouseMoved', 600 + Math.cos(a) * 55, 400 + Math.sin(a) * 55); await sleep(120); const got = await p.eval('(()=>{const q=' + F + '.players[0];return Math.atan2(q.vy,q.vx)*180/Math.PI})()'); check(Math.abs(Math.sin((got - deg) * Math.PI / 180)) < 0.04, '搖桿角度 ' + deg + ' 實得 ' + got); }
+  await p.mouse('mouseReleased', 600, 400); await sleep(60);
+  await p.mouse('mousePressed', 500, 500); await p.mouse('mouseMoved', 400, 500); await sleep(600); check(await p.eval(F + '.players[0].vx<-4'), 'solo 拖曳不能動'); await p.mouse('mouseReleased', 400, 500);
   await p.eval(F + ".players[0].item='bomb'"); await sleep(150); await p.press('Space'); await sleep(150); check(await p.eval(F + '.players[0].item===null'), 'solo 空白鍵不能用道具');
   await p.eval(F + ".players[0].item='dash'"); await sleep(150); await p.click('.use'); await sleep(100); check(await p.eval(F + '.players[0].dash>0'), 'solo 道具鈕無效');
   await p.press('Escape'); await sleep(100); const t = await p.eval(F + '.timeLeft'); await sleep(500); check(await p.eval(F + '.timeLeft') === t, 'solo 暫停沒停');
@@ -79,7 +84,7 @@ async function touch(b, url) {
   await p.eval(V + ".players[0].item='bomb'"); await sleep(120); const u = await p.rect('.use'), x = await p.eval(V + '.players[0].y'), t = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await t('touchStart', [[500, 400]]); await t('touchMove', [[500, 490]]); await sleep(200); await t('touchStart', [[500, 490], [u.x, u.y]]); await sleep(100); await t('touchEnd', [[500, 490]]); await sleep(500);
   check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval("!document.querySelector('.stick.on')"), '觸控：放開後搖桿沒回復');
-  const ms = await p.eval(`(async()=>{const s=Game.session,v=s.view,b=v.players.map((q,i)=>AI.createBrain('hard',i+1));let n=0;while(v.phase==='playing'&&v.timeLeft>8){const i={};v.players.forEach((q,k)=>{i[k]=AI.think(b[k],v,q,Rules.DT)});Rules.step(v,i,Rules.DT);if(++n%200===0)await new Promise(r=>setTimeout(r))}await new Promise(r=>setTimeout(r,1200));const cv=document.querySelector('.scene'),d=[];const rd=Render.create(cv);for(let i=0;i<70;i++){const t=performance.now();rd.draw(v,0,0,i/60,1/60,null);d.push(performance.now()-t)}return d.slice(10).sort((a,c)=>a-c)[54]})()`);
+  const ms = await p.eval(`(async()=>{const s=Game.session,v=s.view,b=v.players.map((q,i)=>AI.createBrain('hard',i+1));let n=0;while(v.phase==='playing'&&v.timeLeft>8){const i={};v.players.forEach((q,k)=>{i[k]=AI.think(b[k],v,q,Rules.DT)});Rules.step(v,i,Rules.DT);if(++n%200===0)await new Promise(r=>setTimeout(r))}await new Promise(r=>setTimeout(r,1200));const cv=document.querySelector('.scene'),d=[];const rd=Render.create(cv);rd.opts.zoom=0.5;for(let i=0;i<70;i++){const t=performance.now();rd.draw(v,0,0,i/60,1/60,null);d.push(performance.now()-t)}return d.slice(10).sort((a,c)=>a-c)[54]})()`);
   console.log('8 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
 }
 

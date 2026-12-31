@@ -116,3 +116,20 @@ test('同種子可重播，快照還原一致', () => {
   same(v);                                   /* 重複送達也不會算兩次 */
   const late = R.viewFrom(R.startInfo(s)); R.applySnapshot(late, wire(R.snapshot(s, 0))); same(late);
 });
+
+test('360 度移動：任何角度都照方向走、速度一致', () => {
+  for (let deg = 0; deg < 360; deg += 7) {
+    const s = R.createGame({ seed: 7, map: 'meadow', timeLimit: 60, players: [0, 1].map(i => ({ slot: i, name: 'P' + i, look: 'bean', kind: 'human', team: i })) });
+    while (s.phase !== 'playing') R.step(s, {}, R.DT);
+    const p = s.players[0], x = p.x, y = p.y, a = deg * Math.PI / 180;
+    for (let i = 0; i < 6; i++) R.step(s, { 0: { x: Math.cos(a), y: Math.sin(a) } }, R.DT);
+    const dx = p.x - x, dy = p.y - y; assert.ok(Math.abs(Math.hypot(dx, dy) - R.SPEED * 0.2) < 0.01, deg + ' 度速度');
+    assert.ok(Math.abs(Math.sin(Math.atan2(dy, dx) - a)) < 0.01 && dx * Math.cos(a) + dy * Math.sin(a) > 0, deg + ' 度方向');
+  }
+});
+test('電腦走任意角度，不是只走直角', () => {
+  const s = R.createGame({ seed: 7, map: 'pebbles', timeLimit: 60, players: [0, 1].map(i => ({ slot: i, name: 'P' + i, look: 'bean', kind: 'ai', team: i })) });
+  const AI = require('../public/js/ai.js'), b = [1, 2].map(i => AI.createBrain('hard', i)); let n = 0, slant = 0;
+  while (s.phase !== 'over') { const inp = {}; s.players.forEach((p, k) => { inp[k] = AI.think(b[k], s, p, R.DT); }); R.step(s, inp, R.DT); const p = s.players[0]; if (p.vx || p.vy) { n++; if (Math.min(Math.abs(p.fx), Math.abs(p.fy)) > 0.12) slant++; } }
+  assert.ok(slant / n > 0.35, slant + '/' + n);
+});

@@ -3,6 +3,7 @@
  */
 (function (root) {
   'use strict';
+  const ZOOM = [0.5, 1.6];
   const R = root.Rules, Art = root.Art, U = root.UI, S = root.Sound, Store = root.Store;
   const { h, T } = U;
   const doc = root.document;
@@ -56,6 +57,7 @@
       h('span.sc.sc1', {}, h('small', { t: 'team.1' }), el.p1 = h('b')),
       h('span.meter', { 'aria-hidden': 'true' }, el.meter = h('i')));
     el.map = h('canvas.minimap', { ta: 'game.map', role: 'img' });
+    el.zoom = h('div.zoom', {}, el.zin = U.iconBtn('plus', 'game.zoomin', () => zoom(1)), el.zout = U.iconBtn('minus', 'game.zoomout', () => zoom(-1)));
     el.leave = U.iconBtn('back', 'game.leave', () => hooks.leave());
     el.pause = session.kind === 'solo' ? U.iconBtn('pause', 'game.pause', () => pause()) : null;
     el.panelBtn = U.iconBtn('panel', 'game.info', () => panel(!G.open), 'panel-btn');
@@ -68,7 +70,7 @@
     el.side = h('aside.side' + (hooks.chat ? '' : '.short'), { ta: 'game.info' }, h('div.side-scroll', {}, el.status, el.goal, el.board, el.feed = h('p.feed')), hooks.chat || null);
     const spec = session.me < 0;
     screen.replaceChildren(h('div.game' + (spec ? '.spec' : ''), {}, cv,
-      h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.bar, el.map, el.side, el.count,
+      h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.bar, el.map, el.zoom, el.side, el.count,
       spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.stick, spec ? null : el.use));
 
     G = {
@@ -78,6 +80,7 @@
     for (const p of view.players) { p.rx = p.x; p.ry = p.y; }
     G.render.opts.reduce = reduce();
     el.stick.classList.toggle('right', Store.settings.stickRight); el.use.classList.toggle('left', Store.settings.stickRight);
+    zoom(0);
     buildBoard();
     panel(root.innerWidth >= 1000 || (spec && root.innerHeight > 560));
     bind();
@@ -114,28 +117,33 @@
     const DIR = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     on(doc, 'keydown', e => {
       if (typing(e) || e.isComposing || e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;            /* 不攔瀏覽器自己的快捷鍵 */
       if (DIR[e.code]) { G.keys[DIR[e.code]] = true; e.preventDefault(); }
+      else if (/^[+=]$/.test(e.key)) zoom(1); else if (/^[-_]$/.test(e.key)) zoom(-1);
       else if (e.code === 'Space' && !e.repeat && (e.target === doc.body || !e.target.closest('button') || e.target.closest('.use'))) { e.preventDefault(); use(); }
       else if (e.code === 'Escape' && G.session.kind === 'solo' && !G.over) pause();
     });
     on(doc, 'keyup', e => { if (DIR[e.code]) G.keys[DIR[e.code]] = false; });
     on(root, 'blur', () => { G.keys = {}; });
     on(doc, 'visibilitychange', () => { G.keys = {}; if (doc.hidden && G.session.kind === 'solo' && !G.over && !G.session.paused) pause(); });
+    on(G.cv, 'wheel', e => { e.preventDefault(); if (!U.stack.length) zoom(-Math.max(-1, Math.min(1, e.deltaY / 100))); }, { passive: false });
     if (G.session.me < 0) return;
     /* 場景任何地方按住都能當搖桿，圓盤移到手指下 */
     const st = G.el.stick;
     const move = e => {
       const s = G.stick, dx = e.clientX - s.x, dy = e.clientY - s.y, m = Math.hypot(dx, dy), k = Math.min(1, 46 / (m || 1));
       G.el.knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)';
-      s.dx = m < 9 ? 0 : dx / Math.max(m, 46); s.dy = m < 9 ? 0 : dy / Math.max(m, 46);
+      /* 任意角度；推過一半就是全速。手指拉遠時底座跟著走，換方向不必先拖回原點 */
+      const v = m < 9 ? 0 : Math.min(1, m / 26); s.dx = m ? dx / m * v : 0; s.dy = m ? dy / m * v : 0;
+      if (m > 60) { s.x += dx * (1 - 60 / m); s.y += dy * (1 - 60 / m); place(); }
     };
+    const place = () => { const b = st.parentNode.getBoundingClientRect(); st.style.left = G.stick.x - b.left + 'px'; st.style.top = G.stick.y - b.top + 'px'; };
     const start = e => {
       if (G.stick || (e.pointerType === 'mouse' && e.button)) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
-      const b = st.parentNode.getBoundingClientRect();
       G.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       e.currentTarget.setPointerCapture(e.pointerId);
-      st.classList.add('on'); st.style.left = e.clientX - b.left + 'px'; st.style.top = e.clientY - b.top + 'px';
+      st.classList.add('on'); place();
     };
     const end = e => { if (!G.stick || G.stick.id !== e.pointerId) return; G.stick = null; st.classList.remove('on'); st.style.left = st.style.top = ''; G.el.knob.style.transform = ''; };
     for (const t of [G.cv, st]) { on(t, 'pointerdown', start); on(t, 'pointermove', e => { if (G.stick && G.stick.id === e.pointerId) move(e); }); on(t, 'pointerup', end); on(t, 'pointercancel', end); }
@@ -144,20 +152,33 @@
     on(G.el.use, 'keydown', e => { if (e.code === 'Enter') { e.preventDefault(); use(); } });
   }
 
+  /** 放大縮小：step 為 +1／-1（滾輪可以是小數），0 只套用已存的倍率 */
+  function zoom(step) {
+    const z = Math.max(ZOOM[0], Math.min(ZOOM[1], (Number(Store.settings.zoom) || 1) * Math.pow(1.2, step)));
+    if (step) { Store.settings.zoom = Math.round(z * 1000) / 1000; Store.save('settings'); }
+    G.render.opts.zoom = z; G.el.zin.disabled = z >= ZOOM[1]; G.el.zout.disabled = z <= ZOOM[0];
+  }
+
   function use() {
     if (G.session.me < 0 || G.over || G.session.paused) return;
     const p = G.view.players[G.session.me];
     if (G.view.phase !== 'playing' || !p.item) { S.play('bad'); return; }
     G.session.send({ x: G.inp.x, y: G.inp.y, use: true });
   }
-  function readInput() {
+  /* 鍵盤只有 8 個方向，所以讓前進方向平順轉過去，走出來是弧線；大角度回頭則直接轉 */
+  function steer(x, y, dt) {
+    const want = Math.atan2(y, x), d = G.dir == null ? 0 : Math.atan2(Math.sin(want - G.dir), Math.cos(want - G.dir));
+    G.dir = G.dir == null || Math.abs(d) > 2.4 ? want : G.dir + Math.sign(d) * Math.min(Math.abs(d), 9 * dt);
+    return [Math.cos(G.dir), Math.sin(G.dir)];
+  }
+  function readInput(dt) {
     let x = 0, y = 0;
     if (!U.stack.length) {
       if (G.stick) { x = G.stick.dx; y = G.stick.dy; }
-      const k = G.keys; if (k.l || k.r || k.u || k.d) { x = (k.r ? 1 : 0) - (k.l ? 1 : 0); y = (k.d ? 1 : 0) - (k.u ? 1 : 0); }
+      const k = G.keys; if (k.l || k.r || k.u || k.d) { x = (k.r ? 1 : 0) - (k.l ? 1 : 0); y = (k.d ? 1 : 0) - (k.u ? 1 : 0); if (x || y) [x, y] = steer(x, y, dt); else G.dir = null; } else G.dir = null;
     }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-    G.inp = { x: Math.round(x * 50) / 50, y: Math.round(y * 50) / 50 };
+    G.inp = { x: Math.round(x * 200) / 200, y: Math.round(y * 200) / 200 };
   }
 
   function frame(now) {
@@ -165,7 +186,7 @@
     G.raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, G.last ? (now - G.last) / 1000 : 0.016); G.last = now;
     const s = G.session, v = G.view;
-    if (s.me >= 0) { readInput(); s.send(G.inp); }
+    if (s.me >= 0) { readInput(dt); s.send(G.inp); }
     const events = s.update(dt);
     if (!s.paused) G.time += dt;
     const moving = v.phase === 'playing';
@@ -283,7 +304,7 @@
   root.Game = {
     localSession, mount, unmount, finish, firstCount, setPaused, nameOf, pct, area,
     get on() { return !!G; }, get over() { return !!(G && G.over); }, get session() { return G && G.session; },
-    applySettings() { if (!G) return; G.el.stick.classList.toggle('right', Store.settings.stickRight); G.el.use.classList.toggle('left', Store.settings.stickRight); },
+    applySettings() { if (!G) return; zoom(0); G.el.stick.classList.toggle('right', Store.settings.stickRight); G.el.use.classList.toggle('left', Store.settings.stickRight); },
     relabel() { if (G) { G.shown = {}; hud(); } }
   };
 })(typeof self !== 'undefined' ? self : this);
