@@ -35,6 +35,7 @@
 | `public/js/render.js`、`art.js`、`scene.js` | 2.5D 畫布、小怪獸與道具，全部由程式繪製 |
 | `public/js/game.js` | 對局畫面、操作與結算 |
 | `public/js/online.js`、`net.js` | 線上大廳、房間與連線 |
+| `scripts/make-art.js` | 產生 favicon、PWA 圖示與分享圖（改了小怪獸美術再跑一次） |
 | `lib/rooms.js`、`lib/gate.js` | 伺服器權威的房間與對局、連線限速；用戶端只送移動方向和使用道具 |
 | `server.js`、`cloudflare/worker.mjs` | Render（主要）與 Cloudflare（備援）兩個入口，共用 `lib/` |
 
@@ -54,5 +55,7 @@
 - 對局或房間中斷線，前 30 秒只重連原本那台，席位才找得回來。
 - 邀請連結帶 `backend=`，受邀的人會連到房主所在的那一台。
 - 兩台的房間、大廳聊天與在線人數是分開的。Render 剛從休眠醒來超過 25 秒時，先到的人可能被分到備援。
+
+分享圖、`canonical` 與 `sitemap.xml` 寫的是 `https://pjh-eric.github.io/paint-turf/`，換網址時一併修改 `public/index.html`、`sitemap.xml`、`robots.txt`。
 
 房間只存在伺服器記憶體，重新部署或免費方案休眠時會消失。每一邊都只開一個實例。
