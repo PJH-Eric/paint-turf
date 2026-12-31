@@ -1,0 +1,117 @@
+/* ===== ai.js — 電腦對手（瀏覽器單機與伺服器共用） =====
+ * 三段難度只差在反應速度、看得多遠、會不會算路與用道具的時機；規則與速度跟真人完全相同。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rules.js'));
+  else root.AI = factory(root.Rules);
+})(typeof self !== 'undefined' ? self : this, function (Rules) {
+  'use strict';
+
+  const LEVELS = {
+    easy:   { think: 0.9, sight: 5, noise: 6, idle: 0.35, useDelay: 2.5, smartUse: false, speed: 0.72, steal: 1 },
+    normal: { think: 0.6, sight: 7, noise: 3, idle: 0.1, useDelay: 1.2, smartUse: false, speed: 0.88, steal: 1.25 },
+    hard:   { think: 0.3, sight: 12, noise: 0.3, idle: 0, useDelay: 0.1, smartUse: true, speed: 1, steal: 1.7 }
+  };
+  const LEVEL_ORDER = ['easy', 'normal', 'hard'];
+  /* 電腦在腦中用間隔 1 單位的點找路，實際移動仍是連續的 */
+  const mark = (s, x, y) => Rules.teamAt(s, x + 0.5, y + 0.5);
+  const solid = (s, x, y) => {
+    const m = s.solid || (s.solid = new Map()), k = Rules.keyOf(x, y);
+    let v = m.get(k);
+    if (v === undefined) m.set(k, v = Rules.blocked(s, x + 0.5, y + 0.5, 0.3));
+    return v;
+  };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  function createBrain(level, seed) {
+    return { level: LEVELS[level] ? level : 'normal', rand: Rules.rng(seed >>> 0), t: 0, path: [], held: 0, rest: 0 };
+  }
+
+  /** 每走到一點時，周圍可搶的面積 */
+  function gain(s, team, x, y, steal) {
+    let g = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (solid(s, x + dx, y + dy)) continue;
+      const v = mark(s, x + dx, y + dy);
+      const w = dx || dy ? 0.4 : 1.6;
+      if (v === 1 - team) g += w * steal; else if (v === Rules.EMPTY) g += w;
+    }
+    return g;
+  }
+
+  function plan(b, s, p) {
+    const cfg = LEVELS[b.level];
+    const sx = Math.floor(p.x), sy = Math.floor(p.y), start = Rules.keyOf(sx, sy);
+    const from = new Map([[start, -1]]), dist = new Map([[start, 0]]), sum = new Map([[start, 0]]);
+    const q = [start];
+    let best = -1, bestScore = -Infinity;
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], d = dist.get(c), cx = Rules.xOf(c), cy = Rules.yOf(c);
+      if (d > 0) {
+        let score = sum.get(c) / (d + 2) + gain(s, p.team, cx, cy, cfg.steal) * 0.25 + b.rand() * cfg.noise * 0.25;
+        const it = !p.item && s.items.find(i => Math.floor(i.x) === cx && Math.floor(i.y) === cy);
+        if (it) score += 7 / (d + 1.5);
+        /* 隊友附近的地讓給隊友 */
+        for (const o of s.players) if (o !== p && o.team === p.team && !o.gone && Math.hypot(o.x - cx, o.y - cy) < 2.5) score -= cfg.smartUse ? 0.8 : 0.3;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      if (d >= cfg.sight) continue;
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx, ny = cy + dy, n = Rules.keyOf(nx, ny);
+        if (solid(s, nx, ny) || from.has(n)) continue;
+        from.set(n, c); dist.set(n, d + 1);
+        const v = mark(s, nx, ny);
+        sum.set(n, sum.get(c) + (v === p.team ? 0 : v === Rules.EMPTY ? 1 : cfg.steal));
+        q.push(n);
+      }
+    }
+    const path = [];
+    for (let c = best; c >= 0 && c !== start; c = from.get(c)) path.unshift(c);
+    b.path = path;
+  }
+
+  function wantUse(b, s, p, dt) {
+    if (!p.item) { b.held = 0; return false; }
+    b.held += dt;
+    const cfg = LEVELS[b.level];
+    if (b.held < cfg.useDelay) return false;
+    if (!cfg.smartUse) return true;
+    if (p.item === 'dash') return true;
+    const r = p.item === 'bomb' ? Rules.BOMB_R : Rules.FREEZE_R;
+    const near = s.players.some(o => o.team !== p.team && !o.gone && !o.immune && !o.stun && !o.frozen && Math.hypot(o.x - p.x, o.y - p.y) < r * 0.9);
+    if (near) return true;
+    if (p.item === 'bomb') {
+      let g = 0;
+      for (let y = Math.floor(p.y) - 2; y <= p.y + 2; y++) for (let x = Math.floor(p.x) - 2; x <= p.x + 2; x++) if (!solid(s, x, y) && mark(s, x, y) !== p.team) g++;
+      if (g >= 14) return true;
+    }
+    return b.held > 6 || s.timeLeft < 3;
+  }
+
+  /** 回傳這一步的輸入 { x, y, use } */
+  function think(b, s, p, dt) {
+    if (s.phase !== 'playing' || p.gone || p.stun > 0 || p.frozen > 0) return { x: 0, y: 0, use: false };
+    const cfg = LEVELS[b.level];
+    b.t -= dt;
+    if (b.rest > 0) b.rest -= dt;
+    if (b.t <= 0) {
+      b.t = cfg.think * (0.8 + b.rand() * 0.4);
+      if (b.rand() < cfg.idle) b.rest = 0.5;
+      plan(b, s, p);
+    }
+    const use = wantUse(b, s, p, dt);
+    let x = 0, y = 0;
+    while (b.path.length) {
+      const c = b.path[0], cx = Rules.xOf(c) + 0.5, cy = Rules.yOf(c) + 0.5;
+      const dx = cx - p.x, dy = cy - p.y, d = Math.hypot(dx, dy);
+      if (d < 0.22) { b.path.shift(); continue; }
+      x = dx / d * cfg.speed; y = dy / d * cfg.speed;
+      break;
+    }
+    if (!b.path.length) b.t = Math.min(b.t, 0.05);
+    if (b.rest > 0) { x = 0; y = 0; }
+    return { x, y, use };
+  }
+
+  return { LEVELS, LEVEL_ORDER, createBrain, think };
+});
