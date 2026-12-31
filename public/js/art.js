@@ -122,6 +122,16 @@
     c.restore();
   }
 
+  /** 彈跳球：隊伍色加一道會轉的白條紋 */
+  function ball(c, x, y, r, team, rot) {
+    const T = TEAM[team];
+    c.save(); c.translate(x, y); ell(c, 0, 0, r, r, T.main);
+    c.save(); c.rotate(rot || 0); c.beginPath(); c.arc(0, 0, r, 0, 7); c.clip(); c.fillStyle = CREAM; c.fillRect(-r, -r * 0.26, r * 2, r * 0.52); c.restore();
+    c.strokeStyle = T.deep; c.lineWidth = Math.max(1.5, r * 0.14); c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke();
+    ell(c, -r * 0.36, -r * 0.44, r * 0.2, r * 0.13, 'rgba(255,255,255,.75)', -0.6);
+    c.restore();
+  }
+
   /** 道具：中心在 (x, y)，直徑約 s */
   function item(c, k, x, y, s) {
     c.save(); c.translate(x, y); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -145,6 +155,10 @@
       ell(c, s * 0.08, 0, s * 0.33, s * 0.33, TEAM[0].main); c.fillStyle = TEAM[1].main; c.beginPath(); c.arc(s * 0.08, 0, s * 0.33, Math.PI / 2, Math.PI * 1.5); c.fill();
       c.strokeStyle = '#fff'; c.lineWidth = s * 0.06; c.beginPath(); c.moveTo(s * 0.08, -s * 0.33); c.lineTo(s * 0.08, s * 0.33); c.stroke();
       ell(c, s * 0.2, -s * 0.16, s * 0.09, s * 0.05, 'rgba(255,255,255,.6)', 0.6);
+    } else if (k === 'ball') {
+      c.strokeStyle = '#8d4bb0'; c.lineWidth = s * 0.07; c.setLineDash([s * 0.02, s * 0.12]);
+      c.beginPath(); c.moveTo(-s * 0.42, -s * 0.18); c.lineTo(-s * 0.2, s * 0.4); c.lineTo(s * 0.06, s * 0.04); c.stroke(); c.setLineDash([]);
+      ball(c, s * 0.14, -s * 0.1, s * 0.29, 0, -0.5);
     } else if (k === 'raid') {
       ell(c, 0, 0, s * 0.44, s * 0.44, '#ffc93c'); ell(c, 0, 0, s * 0.36, s * 0.36, '#fff3c9');
       plane(c, 0, 0, s * 0.68, 0, -0.75);
@@ -181,5 +195,5 @@
     star: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.6 9.4l6.6-.8z"/></svg>'
   };
 
-  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, bubble, plane, canvas, face, itemIcon, ICON };
+  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, bubble, plane, ball, canvas, face, itemIcon, ICON };
 })(typeof self !== 'undefined' ? self : this);

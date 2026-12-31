@@ -78,7 +78,7 @@
     const cfg = LEVELS[b.level];
     if (b.held < cfg.useDelay) return false;
     if (!cfg.smartUse) return true;
-    if (p.item === 'dash' || p.item === 'giant') return true;
+    if (p.item === 'dash' || p.item === 'giant' || p.item === 'ball') return true;
     /* 陷阱放在自己的地盤，而且附近有對手會來搶 */
     if (p.item === 'trap') return b.held > 5 || (mark(s, Math.floor(p.x), Math.floor(p.y)) === p.team && s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < 7));
     if (p.item === 'raid') {      /* 前方有對手，或有一大片還不是自己的地 */
@@ -90,10 +90,10 @@
       }
       return g >= 6 || b.held > 5;
     }
-    if (p.item === 'shot') {      /* 前方有夠多對手的顏料才發射 */
-      let g = 0;
-      for (let d = 1; d <= Rules.SHOT_RANGE; d++) { const x = p.x + p.fx * d, y = p.y + p.fy * d; if (Rules.blocked(s, x, y, 0.2)) break; if (Rules.teamAt(s, x, y) === 1 - p.team) g++; }
-      return g >= 4 || b.held > 5;
+    if (p.item === 'shot') {      /* 落點圈內有夠多對手的顏料才發射 */
+      const X = p.x + p.fx * Rules.SHOT_RANGE, Y = p.y + p.fy * Rules.SHOT_RANGE; let g = 0;
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Rules.teamAt(s, X + x, Y + y) === 1 - p.team) g++;
+      return g >= 13 || (b.held > 5 && g >= 6) || b.held > 10;
     }
     const r = p.item === 'bomb' ? Rules.BOMB_R : Rules.FREEZE_R;
     const near = s.players.some(o => o.team !== p.team && !o.gone && !o.immune && !Rules.held(o) && Math.hypot(o.x - p.x, o.y - p.y) < r * 0.9);

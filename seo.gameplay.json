@@ -1,7 +1,7 @@
 {
   "zh-Hant": {
     "name": "顏料搶地盤",
-    "summary": "操控黏土小怪獸在沒有邊界的大畫布上邊走邊塗色，時間到時顏料佔比較高的一隊獲勝。五個場景、七種道具，可挑戰電腦或和朋友線上組隊。",
+    "summary": "操控黏土小怪獸在沒有邊界的大畫布上邊走邊塗色，時間到時顏料佔比較高的一隊獲勝。五個場景、八種道具，可挑戰電腦或和朋友線上組隊。",
     "modes": [
       "單人對電腦",
       "三段 AI",
@@ -14,7 +14,7 @@
   },
   "zh-Hans": {
     "name": "颜料抢地盘",
-    "summary": "操控黏土小怪兽在没有边界的大画布上边走边涂色，时间到时颜料占比较高的一队获胜。五个场景、七种道具，可挑战电脑或和朋友在线组队。",
+    "summary": "操控黏土小怪兽在没有边界的大画布上边走边涂色，时间到时颜料占比较高的一队获胜。五个场景、八种道具，可挑战电脑或和朋友在线组队。",
     "modes": [
       "单人对电脑",
       "三段 AI",
@@ -27,7 +27,7 @@
   },
   "en": {
     "name": "Paint Turf",
-    "summary": "Steer clay monsters across an endless canvas and paint as you go. When time runs out, the team covering more ground wins. Five scenes, seven items, computer opponents and online teams.",
+    "summary": "Steer clay monsters across an endless canvas and paint as you go. When time runs out, the team covering more ground wins. Five scenes, eight items, computer opponents and online teams.",
     "modes": [
       "Play vs computer",
       "Three AI Levels",

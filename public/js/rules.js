@@ -34,16 +34,18 @@
   const TRAP_R = 0.85;          /* 踩到的距離 */
   const TRAP_PAINT_R = 1.5;     /* 破掉時噴出的顏料 */
   const TRAP_MAX = 3;           /* 每人同時最多幾顆，再放就收掉最舊的 */
-  const SHOT_SPEED = 13, SHOT_RANGE = 9;   /* 換色彈：往面對的方向飛 */
-  const SHOT_TRAIL_R = 0.5, SHOT_R = 1.7;  /* 沿路的寬度、炸開的半徑 */
+  const SHOT_SPEED = 13, SHOT_RANGE = 7.5; /* 換色彈：往面對的方向拋，會飛越障礙物 */
+  const SHOT_R = 2.6;                      /* 落點圈：只把裡面的敵色換成自己的，空白處不變 */
   const RAID_N = 5, RAID_FROM = 3.5, RAID_GAP = 2.8;   /* 空襲：往面對的方向排成一列的落點 */
   const RAID_WARN = 1.1, RAID_STEP = 0.16;             /* 先亮警示圈，再依序落下 */
   const RAID_R = 1.9, RAID_STUN = 1.2;
+  const BALL_SPEED = 9, BALL_TIME = 3;     /* 彈跳球：碰到障礙物或對手會反彈 */
+  const BALL_R = 0.35, BALL_PAINT_R = 0.55, BALL_POP_R = 1.2;   /* 碰撞、沿路塗色、結束時炸開的半徑 */
   const ITEM_EVERY = 3.2;
   const ITEM_FAR = 26;          /* 離所有人都這麼遠的道具會消失，免得遠方堆滿撿不到的道具 */
   const CHUNK = 8, Q = 4, CQ = CHUNK * Q;   /* 區塊邊長、每單位網點數、區塊網點數 */
   const FIX = 32;               /* 蓋印座標的量化倍率 */
-  const ITEMS = ['bomb', 'dash', 'freeze', 'trap', 'giant', 'shot', 'raid'];
+  const ITEMS = ['bomb', 'dash', 'freeze', 'trap', 'giant', 'shot', 'raid', 'ball'];
   const WEIGHT = { raid: 1 }, COMMON = 3;               /* 出現機率：空襲只有其他道具的三分之一 */
   const TIME_LIMITS = [60, 90, 120];
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
@@ -119,8 +121,9 @@
 
   /* ---------- 畫布 ---------- */
   const newCanvas = () => ({ chunks: new Map(), area: [0, 0], strokes: [] });
-  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；兩端用同一支函式，結果一定相同 */
-  function stamp(cv, team, ix, iy, ir) {
+  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；code 0／1 是一般塗色，2／3 是「換色」（隊伍 = code - 2，只改已經有顏料的地方）；兩端用同一支函式，結果一定相同 */
+  function stamp(cv, code, ix, iy, ir) {
+    const swap = code > 1, team = code & 1;
     const x = ix / FIX * Q, y = iy / FIX * Q, r = ir / FIX * Q, r2 = r * r;
     let n = 0;
     for (let gy = Math.ceil(y - r - 0.5); gy + 0.5 <= y + r; gy++) {
@@ -133,7 +136,7 @@
           if (!chunk) { chunk = new Uint8Array(CQ * CQ).fill(EMPTY); cv.chunks.set(k, chunk); }
         }
         const i = (gy - cy * CQ) * CQ + gx - cx * CQ, old = chunk[i];
-        if (old === team) continue;
+        if (old === team || (swap && old === EMPTY)) continue;
         if (old !== EMPTY) cv.area[old]--;
         cv.area[team]++; chunk[i] = team; n++;
       }
@@ -165,7 +168,7 @@
       };
     });
     const s = {
-      version: VERSION, seed: opt.seed, map, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], itemSeq: 1,
+      version: VERSION, seed: opt.seed, map, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], balls: [], itemSeq: 1,
       itemsOn: opt.items !== false, itemT: 2, rand,
       timeLimit: TIME_LIMITS.indexOf(opt.timeLimit) >= 0 ? opt.timeLimit : 90,
       timeLeft: 0, phase: 'countdown', count: COUNTDOWN, events: [], result: null
@@ -175,10 +178,10 @@
     return s;
   }
 
-  function paint(s, p, x, y, r, score) {
+  function paint(s, p, x, y, r, score, swap) {
     const a = Math.round(x * FIX), b = Math.round(y * FIX), c = Math.round(r * FIX);
-    const n = stamp(s.canvas, p.team, a, b, c);
-    if (n) s.canvas.strokes.push(p.team, a, b, c);      /* 沒有改變畫布的蓋印不必記錄 */
+    const code = p.team + (swap ? 2 : 0), n = stamp(s.canvas, code, a, b, c);
+    if (n) s.canvas.strokes.push(code, a, b, c);      /* 沒有改變畫布的蓋印不必記錄 */
     if (score) p.painted += n;
     return n;
   }
@@ -214,6 +217,7 @@
       for (let i = 0; i < RAID_N; i++) { const d = RAID_FROM + i * RAID_GAP; s.raids.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: r2(p.x + p.fx * d), y: r2(p.y + p.fy * d), t: RAID_WARN + i * RAID_STEP }); }
       return;
     }
+    if (k === 'ball') { s.balls.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: p.x, y: p.y, dx: p.fx, dy: p.fy, t: BALL_TIME }); return; }
     if (k === 'giant') { p.giant = GIANT_TIME; return; }
     if (k === 'trap') {
       const own = s.traps.filter(t => t.by === p.slot);
@@ -229,14 +233,42 @@
     }
   }
 
-  /** 換色彈：沿路塗色，碰到對手、障礙物或飛到最遠就炸開；只換顏色，不會讓人停住 */
+  /** 換色彈：飛到最遠或碰到對手就落地，把圈內的敵色換成自己的；不會讓人停住 */
   function flyShots(s, dt) {
     s.shots = s.shots.filter(b => {
-      const by = s.players[b.by], x = b.x + b.dx * SHOT_SPEED * dt, y = b.y + b.dy * SHOT_SPEED * dt, wall = blocked(s, x, y, 0.2);
-      if (!wall) { b.x = x; b.y = y; b.d += SHOT_SPEED * dt; paint(s, by, x, y, SHOT_TRAIL_R, true); }
-      if (!wall && b.d < SHOT_RANGE && !s.players.some(o => o.team !== b.team && !o.gone && Math.hypot(o.x - b.x, o.y - b.y) < 0.7)) return true;
-      paint(s, by, b.x, b.y, SHOT_R, true);
+      const go = Math.min(SHOT_SPEED * dt, SHOT_RANGE - b.d);
+      b.x += b.dx * go; b.y += b.dy * go; b.d += go;
+      if (b.d < SHOT_RANGE - 1e-6 && !s.players.some(o => o.team !== b.team && !o.gone && Math.hypot(o.x - b.x, o.y - b.y) < 0.7)) return true;
+      paint(s, s.players[b.by], b.x, b.y, SHOT_R, true, true);
       s.events.push({ t: 'burst', by: b.by, x: b.x, y: b.y });
+      return false;
+    });
+  }
+
+  /** 球前進一小步，碰到圓就像鏡子一樣反彈；預覽路線也用這一支。回傳有沒有彈到 */
+  function rollBall(s, b, dt, foes) {
+    let hit = false;
+    const off = (x, y, min) => {
+      let nx = b.x - x, ny = b.y - y; const d = Math.hypot(nx, ny);
+      if (d >= min) return;
+      if (d < 1e-6) { nx = -b.dx; ny = -b.dy; } else { nx /= d; ny /= d; }
+      b.x = x + nx * min; b.y = y + ny * min;
+      const v = b.dx * nx + b.dy * ny;
+      if (v < 0) { b.dx -= 2 * v * nx; b.dy -= 2 * v * ny; const m = Math.hypot(b.dx, b.dy); b.dx /= m; b.dy /= m; hit = true; }
+    };
+    b.x += b.dx * BALL_SPEED * dt; b.y += b.dy * BALL_SPEED * dt;
+    eachRock(s, b.x, b.y, 1.6, c => off(c.x, c.y, c.r + BALL_R));
+    if (foes) for (const o of s.players) if (o.team !== b.team && !o.gone) off(o.x, o.y, RADIUS + BALL_R);
+    return hit;
+  }
+  function flyBalls(s, dt) {
+    s.balls = s.balls.filter(b => {
+      const by = s.players[b.by];
+      if (rollBall(s, b, dt, true)) s.events.push({ t: 'bounce', x: b.x, y: b.y });
+      paint(s, by, b.x, b.y, BALL_PAINT_R, true);
+      if ((b.t -= dt) > 0) return true;
+      paint(s, by, b.x, b.y, BALL_POP_R, true);
+      s.events.push({ t: 'pop', by: b.by, x: b.x, y: b.y });
       return false;
     });
   }
@@ -340,6 +372,7 @@
     }
     flyShots(s, dt);
     dropRaids(s, dt);
+    flyBalls(s, dt);
     if (s.itemsOn) {
       s.itemT -= dt;
       if (s.itemT <= 0) { s.itemT = ITEM_EVERY; 
@@ -420,6 +453,7 @@
       b: s.traps.map(t => [t.id, t.by, t.team, t.x, t.y]),
       h: s.shots.map(b => [b.id, b.by, b.team, r2(b.x), r2(b.y), r2(b.dx), r2(b.dy)]),
       r: s.raids.map(b => [b.id, b.by, b.team, b.x, b.y, r2(b.t)]),
+      o: s.balls.map(b => [b.id, b.by, b.team, r2(b.x), r2(b.y), r2(b.dx), r2(b.dy)]),
       i: s.items.map(i => [i.id, i.k, i.x, i.y])
     };
     if (st.length > from) { m.n = from; m.g = st.slice(from); }
@@ -429,7 +463,7 @@
   function viewFrom(info) {
     return {
       seed: info.seed, map: info.map, timeLimit: info.timeLimit, timeLeft: info.timeLimit, phase: 'countdown', count: COUNTDOWN,
-      rocks: new Map(), canvas: newCanvas(), items: [], traps: [], shots: [], raids: [], events: [],
+      rocks: new Map(), canvas: newCanvas(), items: [], traps: [], shots: [], raids: [], balls: [], events: [],
       players: info.players.map(p => Object.assign({ x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, item: null, stun: 0, frozen: 0, immune: 0, dash: 0, bubble: 0, giant: 0, painted: 0, hits: 0, gone: false }, p))
     };
   }
@@ -445,6 +479,7 @@
     v.traps = (m.b || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4] }));
     v.shots = (m.h || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4], dx: a[5], dy: a[6] }));
     v.raids = (m.r || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4], t: a[5] }));
+    v.balls = (m.o || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4], dx: a[5], dy: a[6] }));
     if (m.g) {
       const have = v.canvas.strokes;
       for (let i = Math.max(0, have.length - m.n); i + 3 < m.g.length; i += 4) {
@@ -455,7 +490,7 @@
   }
 
   return {
-    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_FROM, RAID_GAP, RAID_WARN, RAID_STEP, RAID_R, IMMUNE, ITEMS, TIME_LIMITS, MAPS, EMPTY, CHUNK, Q, CQ, FIX,
+    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_FROM, RAID_GAP, RAID_WARN, RAID_STEP, RAID_R, BALL_SPEED, BALL_TIME, BALL_R, BALL_POP_R, rollBall, IMMUNE, ITEMS, TIME_LIMITS, MAPS, EMPTY, CHUNK, Q, CQ, FIX,
     rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
   };
 });

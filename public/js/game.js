@@ -247,7 +247,7 @@
     else if (e.t === 'pick' && e.p === me) S.play('pick');
     else if (e.t === 'hit' && e.p === me) { S.play('hurt'); if (Store.settings.vibrate && root.navigator.vibrate) try { root.navigator.vibrate(80); } catch (err) { /* 不支援 */ } }
     else if (e.t === 'hit' && e.by === me) feed('feed.hit', { name: nameOf(v.players[e.p]) });
-    else if (e.t === 'burst' || e.t === 'blast') S.play(e.t);
+    else if (e.t === 'burst' || e.t === 'blast' || e.t === 'bounce' || e.t === 'pop') S.play(e.t);
     else if (e.t === 'tick') S.play('tick');
   }
   function feed(k, v) { U.setText(G.el.feed, k, v); }

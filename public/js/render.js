@@ -45,7 +45,8 @@
       }
       e.used = tick;
       for (; e.n < list.length; e.n++) {
-        const i = list[e.n], t = st[i], x = (st[i + 1] / R.FIX - cx * R.CHUNK) * px, y = (st[i + 2] / R.FIX - cy * R.CHUNK) * px, r = st[i + 3] / R.FIX * px;                    /* 表面多畫 0.8px，蓋掉舊顏色邊緣的反鋸齒殘線 */
+        const i = list[e.n], t = st[i] & 1, x = (st[i + 1] / R.FIX - cx * R.CHUNK) * px, y = (st[i + 2] / R.FIX - cy * R.CHUNK) * px, r = st[i + 3] / R.FIX * px;                    /* 表面多畫 0.8px，蓋掉舊顏色邊緣的反鋸齒殘線 */
+        e.mainC.globalCompositeOperation = e.darkC.globalCompositeOperation = st[i] > 1 ? 'source-atop' : 'source-over';     /* 換色只畫在已有顏料的地方 */
         e.mainC.fillStyle = e.pat[t]; e.mainC.beginPath(); e.mainC.arc(x, y, r + 0.8, 0, 7); e.mainC.fill();
         e.darkC.fillStyle = mini ? Art.TEAM[t].deep : Art.TEAM[t].dark; e.darkC.beginPath(); e.darkC.arc(x, y, r + grow, 0, 7); e.darkC.fill();
       }
@@ -58,7 +59,7 @@
   }
 
   /* 有範圍的道具：半徑與圈圈顏色（null 表示用隊伍色） */
-  const RING = { bomb: [R.BOMB_R, null], freeze: [R.FREEZE_R, '#c9ecff'], trap: [R.TRAP_PAINT_R, null], burst: [R.SHOT_R, null], blast: [R.RAID_R, null] };
+  const RING = { bomb: [R.BOMB_R, null], freeze: [R.FREEZE_R, '#c9ecff'], trap: [R.TRAP_PAINT_R, null], burst: [R.SHOT_R, null], blast: [R.RAID_R, null], burstBall: [R.BALL_POP_R, null], bounce: [0.7, '#ffffff'] };
 
   function create(cv) {
     const c = cv.getContext('2d');
@@ -89,6 +90,8 @@
           for (let i = 0; i < 22; i++) { const a = i * 2.4, r = 2 + noise(i, 3) * 3.5; fx.push({ k: 'drop', x: e.x, y: e.y, vx: Math.cos(a) * r, vy: Math.sin(a) * r, vz: 4 + noise(i, 9) * 4, z: 0.3, t: 0, d: 0.7, team, s: 0.08 + noise(i, 5) * 0.12 }); }
         }
       } else if (e.t === 'hit' && e.k === 'trap') { const p = view.players[e.p]; fx.push({ k: 'trap', x: p.rx, y: p.ry, t: 0, d: 0.5, team: view.players[e.by].team }); }
+      else if (e.t === 'bounce') fx.push({ k: 'bounce', x: e.x, y: e.y, t: 0, d: 0.25 });
+      else if (e.t === 'pop') fx.push({ k: 'burstBall', x: e.x, y: e.y, t: 0, d: 0.45, team: view.players[e.by].team });
       else if (e.t === 'use' && e.k === 'raid') fx.push({ k: 'plane', x: e.x, y: e.y, dx: e.dx, dy: e.dy, t: 0, d: 2.4, team: view.players[e.p].team });
       else if (e.t === 'blast') {
         const team = view.players[e.by].team; fx.push({ k: 'blast', x: e.x, y: e.y, t: 0, d: 0.5, team });
@@ -151,9 +154,17 @@
         c.strokeStyle = 'rgba(58,38,54,.5)'; c.stroke(); c.lineDashOffset += 3; c.strokeStyle = '#fff'; c.stroke(); c.restore();
       }
 
+      /* 拿著彈跳球時，用虛線預覽前 1.2 秒的反彈路線 */
+      if (mine && !mine.gone && mine.item === 'ball') {
+        const b = { x: mine.rx, y: mine.ry, dx: mine.fx, dy: mine.fy, team: mine.team };
+        c.save(); c.lineWidth = 3; c.lineJoin = 'round'; c.setLineDash([12, 9]); c.lineDashOffset = -time * 18; c.beginPath(); c.moveTo(sx(b.x), sy(b.y));
+        for (let i = 0; i < 36; i++) { R.rollBall(view, b, R.DT, false); c.lineTo(sx(b.x), sy(b.y)); }
+        c.strokeStyle = 'rgba(58,38,54,.5)'; c.stroke(); c.lineDashOffset += 3; c.strokeStyle = '#fff'; c.stroke(); c.restore();
+      }
+
       /* 拿著換色彈時，用虛線指出會飛到哪裡 */
       if (mine && !mine.gone && mine.item === 'shot') {
-        let d = 0; while (d < R.SHOT_RANGE && !R.blocked(view, mine.rx + mine.fx * (d + 0.3), mine.ry + mine.fy * (d + 0.3), 0.2)) d += 0.3;
+        const d = R.SHOT_RANGE;
         const X = sx(mine.rx + mine.fx * d), Y = sy(mine.ry + mine.fy * d), q = R.SHOT_R * ts;
         c.save(); c.lineWidth = 3; c.setLineDash([12, 9]); c.lineDashOffset = -time * 18; c.beginPath(); c.moveTo(sx(mine.rx), sy(mine.ry)); c.lineTo(X, Y); c.moveTo(X + q, Y); c.ellipse(X, Y, q, q * FLAT, 0, 0, 7);
         c.strokeStyle = 'rgba(58,38,54,.5)'; c.stroke(); c.lineDashOffset += 3; c.strokeStyle = '#fff'; c.stroke(); c.restore();
@@ -171,14 +182,24 @@
       } });
       /* 泡泡陷阱：自己隊的清楚，對手的比較淡，要留意才看得到 */
       const side = mine ? mine.team : -1;
-      for (const id of [...flying.keys()]) if (!view.shots.some(b => b.id === id)) flying.delete(id);
+      for (const id of [...flying.keys()]) if (!view.shots.some(b => b.id === id) && !view.balls.some(b => b.id === id)) flying.delete(id);
+      for (const b of view.balls) {
+        const q = flying.get(b.id) || { x: b.x, y: b.y }; flying.set(b.id, q);
+        q.x += b.dx * R.BALL_SPEED * dt; q.y += b.dy * R.BALL_SPEED * dt; const k = 1 - Math.exp(-dt * 12); q.x += (b.x - q.x) * k; q.y += (b.y - q.y) * k;
+        list.push({ y: q.y, d: () => {
+          const X = sx(q.x), Y = sy(q.y), hop = o.reduce ? 0.25 : 0.15 + Math.abs(Math.sin(time * 9 + b.id)) * 0.55;
+          c.fillStyle = 'rgba(58,38,54,.28)'; c.beginPath(); c.ellipse(X, Y, ts * 0.32, ts * 0.16, 0, 0, 7); c.fill();
+          Art.ball(c, X, Y - ts * (0.3 + hop), ts * 0.36, b.team, o.reduce ? 0 : time * 8);
+        } });
+      }
       for (const b of view.shots) {
         const q = flying.get(b.id) || { x: b.x, y: b.y }; flying.set(b.id, q);
         q.x += b.dx * R.SHOT_SPEED * dt; q.y += b.dy * R.SHOT_SPEED * dt; const k = 1 - Math.exp(-dt * 10); q.x += (b.x - q.x) * k; q.y += (b.y - q.y) * k;
-        list.push({ y: q.y, d: () => {
+        list.push({ y: q.y + 2, d: () => {
           const X = sx(q.x), Y = sy(q.y), T = Art.TEAM[b.team];
           c.fillStyle = 'rgba(58,38,54,.25)'; c.beginPath(); c.ellipse(X, Y, ts * 0.26, ts * 0.13, 0, 0, 7); c.fill();
-          for (let i = 3; i >= 0; i--) { c.fillStyle = i ? T.light : T.main; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.arc(X - b.dx * ts * 0.26 * i, Y - ts * 0.4 - b.dy * FLAT * ts * 0.26 * i, ts * (0.3 - i * 0.055), 0, 7); c.fill(); if (!i) c.stroke(); }
+          for (let i = 3; i > 0; i--) { c.fillStyle = T.light; c.beginPath(); c.arc(X - b.dx * ts * 0.3 * i, Y - ts * 1.1 - b.dy * FLAT * ts * 0.3 * i, ts * (0.28 - i * 0.055), 0, 7); c.fill(); }
+          Art.item(c, 'shot', X, Y - ts * 1.1, ts * 0.95);
         } });
       }
       for (const t of view.traps) list.push({ y: t.y, d: () => {
@@ -336,16 +357,18 @@
     /* 場景底色與障礙物 */
     const bx0 = Math.floor(cx - w / 2 / k), bx1 = Math.ceil(cx + w / 2 / k), by0 = Math.floor(cy - h / 2 / k), by1 = Math.ceil(cy + h / 2 / k), wide = (bx1 - bx0) * (by1 - by0) > 60000;
     if (!wide) Scene.ground(c, view.map, { sx: X, sy: Y, ts: k, x0: bx0, x1: bx1, y0: by0, y1: by1 }, true);
-    /* 顏料：深色描邊先畫一輪，再畫表面 */
+    /* 顏料：深色描邊與表面各畫在透明圖層上再疊上去；換色只畫在已有顏料的地方 */
     for (const pass of [1, 0]) {
-      let team = -1; c.beginPath();
+      const q = document.createElement('canvas'), l = q.getContext('2d'); q.width = cv.width; q.height = cv.height; l.scale(d, d);
+      let code = -1; l.beginPath();
       for (let i = 0; i < st.length; i += 4) {
         const x = X(st[i + 1] / F), y = Y(st[i + 2] / F), r = Math.max(1.3, st[i + 3] / F * k) + pass * 1.2;
         if (x < -r || y < -r || x > w + r || y > h + r) continue;
-        if (st[i] !== team) { if (team >= 0) c.fill(); team = st[i]; c.fillStyle = pass ? Art.TEAM[team].deep : Art.TEAM[team].main; c.beginPath(); }
-        c.moveTo(x + r, y); c.arc(x, y, r, 0, 7);
+        if (st[i] !== code) { if (code >= 0) l.fill(); code = st[i]; l.globalCompositeOperation = code > 1 ? 'source-atop' : 'source-over'; l.fillStyle = Art.TEAM[code & 1][pass ? 'deep' : 'main']; l.beginPath(); }
+        l.moveTo(x + r, y); l.arc(x, y, r, 0, 7);
       }
-      if (team >= 0) c.fill();
+      if (code >= 0) l.fill();
+      c.drawImage(q, 0, 0, w, h);
     }
     if (!wide) rocks(c, view, X, Y, k, bx0, bx1, by0, by1);
     marks(c, view, null, X, Y, k, w, h, null);
