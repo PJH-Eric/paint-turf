@@ -20,10 +20,8 @@
     const paint = () => face.replaceChildren(Art.face(Store.profile.look, 0, 52)); paint();
     return b;
   };
-  /** 選角色；team 是顯示的隊色 */
-  App.pickLook = (done, team) => {
-    team = team || 0;
-    const box = h('div.looks', { role: 'radiogroup', ta: 'look.title' }, Art.LOOKS.map(l => h('button.look.t' + team, { type: 'button', role: 'radio', 'aria-checked': String(l === Store.profile.look), on: U.click(() => { Store.profile.look = l; Store.save('profile'); d.close(); done(); }) }, Art.face(l, team, 72, { happy: true }), h('span', { t: 'look.' + l }))));
+  App.pickLook = done => {
+    const box = h('div.looks', { role: 'radiogroup', ta: 'look.title' }, Art.LOOKS.map(l => h('button.look', { type: 'button', role: 'radio', 'aria-checked': String(l === Store.profile.look), on: U.click(() => { Store.profile.look = l; Store.save('profile'); d.close(); done(); }) }, Art.face(l, 0, 72, { happy: true }), h('span', { t: 'look.' + l }))));
     const d = U.dialog('look.title', h('div', {}, h('p.look-tip', { t: 'look.tip' }), box));
   };
 

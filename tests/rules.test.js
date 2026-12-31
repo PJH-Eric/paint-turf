@@ -130,9 +130,9 @@ test('換色彈：往面對的方向拋、飛越障礙物、整圈塗色、碰�
   const s = mk(2, { items: false }); go(s); s.players[0].item = 'shot'; R.step(s, { 0: { use: true } }, R.DT); const w = R.viewFrom(R.startInfo(s)); R.applySnapshot(w, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.equal(w.shots.length, 1); assert.equal(w.shots[0].dx, 1);
 });
 
-test('四隊 16 人：出生不重疊不卡障礙物、換色彈與連線重放正確、離隊不影響其他隊、並列是平手', () => {
+test('四隊 8 人：出生不重疊不卡障礙物、換色彈與連線重放正確、離隊不影響其他隊、並列是平手', () => {
   const many = (sizes, o) => { const players = []; sizes.forEach((c, t) => { for (let i = 0; i < c; i++) players.push({ slot: players.length, name: 'P', look: 'bean', kind: 'human', team: t }); }); return R.createGame(Object.assign({ seed: 5, map: 'ridges', timeLimit: 60, items: false, players }, o)); };
-  for (const map of R.MAPS) for (const z of [[4, 4, 4, 4], [1, 2, 3, 4], [13, 1, 1, 1], [15, 1], [5, 5, 6], [0, 3, 0, 2]]) {
+  for (const map of R.MAPS) for (const z of [[2, 2, 2, 2], [1, 1, 2, 4], [5, 1, 1, 1], [7, 1], [3, 2, 3], [0, 3, 0, 2]]) {
     const s = many(z, { map }); s.players.forEach((p, i) => { assert.ok(!R.blocked(s, p.x, p.y), map + z); s.players.slice(i + 1).forEach(q => assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 1.5, map + z)); });
     const v = R.viewFrom(R.startInfo(s)); assert.deepEqual([v.teams, v.clear], [s.teams, s.clear]); for (let y = -3; y < 3; y++) for (let x = -3; x < 3; x++) assert.deepEqual(R.rocksIn(v, x, y), R.rocksIn(s, x, y));
   }

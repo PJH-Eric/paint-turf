@@ -9,7 +9,7 @@
   const doc = root.document;
 
   /* ---------- 單機：在瀏覽器裡跑同一份規則 ---------- */
-  /** 自訂各隊人數，整理成一定能開始的組合：自己那隊至少 1 人、至少兩隊、最多 16 人 */
+  /** 自訂各隊人數，整理成一定能開始的組合：自己那隊至少 1 人、至少兩隊、最多 8 人 */
   function teamSizes(list) {
     let left = R.MAX_PLAYERS;
     const s = Array.from({ length: R.TEAMS }, (_, t) => { const v = Math.max(t ? 0 : 1, Math.min(left, Math.floor(Number(list && list[t])) || 0)); left -= v; return v; });

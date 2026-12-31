@@ -45,7 +45,7 @@ async function screens(b, url, w, h, touch, lang) {
   await p.init('window.PT_FAST=1.8;');
   await p.goto(url + '/?lang=' + lang); await look('home'); await p.tap('home.look'); await look('looks'); await p.press('Escape');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
-  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.teams="+(w<500?'[1,2,3,4]':'[4,4,4,4]')+";Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
+  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.teams="+(w<500?'[1,1,2,4]':'[2,2,2,2]')+";Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
   await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').offsetParent&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid', 'ball']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
   check(await p.eval("[...document.querySelectorAll('.res-share b')].reduce((a,b)=>a+parseFloat(b.textContent),0).toFixed(1)==='100.0'"), tag + ' 結算數字不符');
@@ -53,7 +53,7 @@ async function screens(b, url, w, h, touch, lang) {
   check(!p.requests.some(u => /^ws|health/.test(u)), tag + ' 單機流程出現後端連線');
   await p.tap('home.online'); await p.until("Net.status==='open'"); await sleep(300); await look('lobby'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'cloudflare',configurable:true});Online.relabel()"); check(await p.eval("document.querySelector('.spare').getClientRects().length>0"), '備援提示沒顯示'); await look('lobby-spare'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'render',configurable:true});Online.relabel()");
   await p.tap('lobby.private'); await p.until("App.screen==='room'");
-  await p.eval("for(let i=0;i<15;i++)Net.send({type:'addai',level:'hard',team:i%4})"); await p.until("Online.room.seats.every(s=>s.kind!=='empty')"); await look('room');
+  await p.eval("for(let i=0;i<7;i++)Net.send({type:'addai',level:'hard',team:i%4})"); await p.until("Online.room.seats.every(s=>s.kind!=='empty')"); await look('room'); await p.eval("document.querySelector('.seat.t1 button').click()"); await look('aiset'); await p.press('Escape');
   await p.tap('inv.player'); await p.until("!!document.querySelector('.link')"); await look('invite'); await p.press('Escape');
   p.errors.forEach(e => bad.push(tag + ' JS：' + e)); await p.close();
 }
@@ -94,15 +94,15 @@ async function solo(b, url) {
   p.errors.forEach(e => bad.push('solo JS：' + e));
 }
 
-/* 兩指同時操作：左手拖曳移動、右手按道具；以及 16 人長局的繪圖耗時 */
+/* 兩指同時操作：左手拖曳移動、右手按道具；以及 8 人長局的繪圖耗時 */
 async function touch(b, url) {
   const p = await b.page({ w: 1024, h: 768, touch: 1 }), V = 'Game.session.view'; await p.goto(url + '/?lang=zh-Hant');
-  await p.eval("Store.solo.teams=[4,4,4,4];Store.solo.level='hard';Store.solo.map='night';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
+  await p.eval("Store.solo.teams=[2,2,2,2];Store.solo.level='hard';Store.solo.map='night';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
   await p.eval(V + ".players[0].item='bomb'"); await sleep(120); const u = await p.rect('.use'), x = await p.eval(V + '.players[0].y'), t = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await t('touchStart', [[500, 400]]); await t('touchMove', [[500, 490]]); await sleep(200); await t('touchStart', [[500, 490], [u.x, u.y]]); await sleep(100); await t('touchEnd', [[500, 490]]); await sleep(500);
   check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval(V + '.players[0].vx===0&&!document.querySelector(".stick")'), '觸控：放開後沒停下');
   const ms = await p.eval(`(async()=>{const s=Game.session,v=s.view,b=v.players.map((q,i)=>AI.createBrain('hard',i+1));let n=0;while(v.phase==='playing'&&v.timeLeft>8){const i={};v.players.forEach((q,k)=>{i[k]=AI.think(b[k],v,q,Rules.DT)});Rules.step(v,i,Rules.DT);if(++n%200===0)await new Promise(r=>setTimeout(r))}await new Promise(r=>setTimeout(r,1200));const cv=document.querySelector('.scene'),d=[];const rd=Render.create(cv);rd.opts.zoom=0.5;for(let i=0;i<70;i++){const t=performance.now();rd.draw(v,0,0,i/60,1/60,null);d.push(performance.now()-t)}return d.slice(10).sort((a,c)=>a-c)[54]})()`);
-  console.log('16 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
+  console.log('8 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
 }
 
 async function online(b, url) {

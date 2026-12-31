@@ -114,7 +114,7 @@
   function showRoom() { sess = null; U.closeAll(); App.show('room', roomPage); }
   function roomPage() {
     App.setOnline(true);
-    ui = { seats: h('div.seats'), set: h('div.set'), foot: h('div.room-foot'), specs: h('p.specs'), inv: h('div.row'), name: null, net: h('p.net.warn', { t: 'net.retrying', role: 'status', hidden: Net.status === 'open' }) };
+    ui = { seats: h('div.seats', { role: 'list' }), set: h('div.set'), foot: h('div.room-foot'), specs: h('p.specs'), inv: h('div.row'), count: h('small'), looks: h('div.cast', { role: 'radiogroup', ta: 'look.title' }), lookName: h('span'), teams: teamRow(t => Net.send(room.you.seat < 0 ? { type: 'sit', team: t } : { type: 'team', to: t })), name: null, net: h('p.net.warn', { t: 'net.retrying', role: 'status', hidden: Net.status === 'open' }) };
     const st = room.settings, send = o => Net.send({ type: 'settings', set: o });
     ui.fields = {
       map: U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), st.map, v => send({ map: v })),
@@ -124,9 +124,26 @@
     ui.set.append(...Object.values(ui.fields));
     ui.title = h('span', { text: room.name });
     const el = h('div.page.roompage', {}, App.bar(null, () => Net.send({ type: 'leave' }) || exit(), ui.title), ui.net,
-      h('div.room-cols', {}, h('section', {}, h('h2', {}, h('span', { t: 'room.code' }), ' ', h('b.code', { text: room.id })), ui.seats, ui.specs, ui.inv), h('section', {}, h('h2', { t: 'room.settings' }), ui.set, h('h2', { t: 'chat.title' }), chatBox())), ui.foot);
+      h('div.room-cols', {},
+        h('section.r-seats', {}, h('h2', {}, h('span', { t: 'room.code' }), h('b.code', { text: room.id }), ui.count), ui.seats, ui.specs, ui.inv),
+        h('section.r-side', {}, h('div.box', {}, h('h2', {}, h('span', { t: 'look.mine' }), ui.lookName), ui.looks), h('div.box', {}, h('h2', { t: 'room.team' }), ui.teams.el), h('div.box', {}, h('h2', { t: 'room.settings' }), ui.set), ui.foot),
+        h('section.r-chat', {}, h('h2', { t: 'chat.title' }), chatBox())));
     paintRoom();
     return el;
+  }
+  /** 四個隊色按鈕，打勾的是目前的隊伍 */
+  function teamRow(pick) {
+    const items = [0, 1, 2, 3].map(t => { const n = h('i'), b = h('button.team-b.t' + t, { type: 'button', role: 'radio', on: U.click(() => pick(t)) }, h('span', { t: 'team.' + t }), n); return { b, n }; });
+    return { el: h('div.team-row', { role: 'radiogroup', ta: 'room.team' }, items.map(x => x.b)), set(now, off) { items.forEach((x, t) => { x.b.setAttribute('aria-checked', String(t === now)); x.b.disabled = !!off && t !== now; x.n.textContent = room.seats.filter(s => s.kind !== 'empty' && s.team === t).length; }); } };
+  }
+  /** 房主點電腦的卡片：調難度、換隊、移除 */
+  function manageAi(i) {
+    const s = room.seats[i], row = teamRow(t => Net.send({ type: 'team', seat: i, to: t }));
+    const lv = U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => Net.send({ type: 'ailevel', seat: i, level: v }));
+    const pic = h('div.ai-pic'), out = U.btn('room.remove', () => { d.close(); Net.send({ type: 'removeai', seat: i }); }, 'ghost');
+    const paint = () => { const q = room && room.seats[i]; if (!q || q.kind !== 'ai' || room.playing) { d.close(); return; } pic.className = 'ai-pic t' + q.team; pic.replaceChildren(Art.face(q.look, q.team, 96, { happy: true })); lv.set(q.level); row.set(q.team); };
+    const d = U.dialog('room.aiset', h('div.stack', {}, pic, lv, h('div.field', {}, h('div.field-l', { t: 'room.team' }), row.el)), { cls: 'small', foot: [out], onClose() { ui.manage = null; } });
+    ui.manage = paint; paint();
   }
   function paintRoom() {
     if (!room || !ui.seats) return;
@@ -137,26 +154,29 @@
     const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null;
     /* 同造型的電腦加上編號，才分得出是哪一隻 */
     const nameOf = (s, i) => s.name || T('look.' + s.look) + (k => (k ? ' ' + (k + 1) : ''))(room.seats.slice(0, i).filter(o => o.kind === 'ai' && !o.name && o.look === s.look).length);
-    const mk = (s, i) => {
-      const mine = i === me.seat, acts = []; let out = null;
-      const cross = (key, fn, id) => { const b = U.iconBtn('close', key, fn, 'seat-x'); b.dataset.f = id + i; return b; };
-      const tag = (key, fn, cls, id) => U.btn(key, fn, 'mini' + (cls ? '.' + cls : ''), { 'data-f': id + i });
-      /* 每個人都能換自己的隊，房主還能幫電腦換 */
-      if (mine || (host && s.kind === 'ai')) acts.push(tag('room.swap', () => Net.send({ type: 'team', seat: mine ? undefined : i }), '', 'sw'));
-      if (mine && !room.playing) acts.push(tag('room.look', () => App.pickLook(() => Net.send(Object.assign({ type: 'profile' }, prof())), s.team), '', 'lk'));
-      if (host && s.kind === 'ai') acts.push(tag('lv.' + s.level, () => Net.send({ type: 'ailevel', seat: i }), '', 'lv')); if (host && s.kind === 'ai') out = cross('room.remove', () => Net.send({ type: 'removeai', seat: i }), 'rm');
-      if (host && s.kind === 'human' && !mine) out = cross('room.kick', () => U.confirm('room.kick', 'room.kickq', 'room.kick', () => Net.send({ type: 'kick', pid: s.pid }), { name: s.name }), 'kk');
-      const state = s.kind === 'ai' ? 'pl.ai' : !s.on ? 'pl.dc' : i === room.host ? 'pl.host' : s.ready ? 'pl.ready' : 'pl.wait';
-      return h('div.seat.t' + s.team + (mine ? '.me' : ''), { role: 'listitem' }, Art.face(s.look, s.team, 48), h('div.seat-t', {}, h('b', { text: nameOf(s, i) }), h('small', { t: state })), out, h('div.seat-a', {}, acts));
+    const card = (s, i) => {
+      const mine = i === me.seat, idle = !room.playing;
+      if (s.kind === 'empty') {
+        /* 空位：房主點了加電腦，觀戰者點了坐下 */
+        const act = !idle ? null : host ? ['room.addai', { type: 'addai', level: 'normal' }] : me.seat < 0 ? ['room.sit', { type: 'sit' }] : null;
+        return h('div.seat.none', { role: 'listitem' }, act ? h('button.seat-b', { type: 'button', ta: act[0], 'data-f': 'e' + i, html: Art.ICON.plus, on: U.click(() => Net.send(act[1])) }) : h('div.seat-b'));
+      }
+      const name = nameOf(s, i), ai = s.kind === 'ai', state = ai ? 'lv.' + s.level : !s.on ? 'pl.dc' : i === room.host ? 'pl.host' : s.ready ? 'pl.ready' : 'pl.wait';
+      const fn = !idle || !host || mine ? null : ai ? () => manageAi(i) : () => U.confirm('room.kick', 'room.kickq', 'room.kick', () => Net.send({ type: 'kick', pid: s.pid }), { name: s.name });
+      const body = [h('span.seat-pic', {}, Art.face(s.look, s.team, 96, { happy: mine }), i === room.host ? h('i.crown', { 'aria-hidden': 'true', html: Art.ICON.star }) : ai ? h('i.ai', { text: 'AI' }) : null, fn ? h('i.more', { 'aria-hidden': 'true', html: ai ? Art.ICON.gear : Art.ICON.close }) : null), h('b', { text: name }), h('small.' + state.replace('.', '-'), { t: state })];
+      return h('div.seat.t' + s.team + (mine ? '.me' : ''), { role: 'listitem' }, fn ? h('button.seat-b', { type: 'button', 'data-f': 'c' + i, title: name, on: U.click(fn) }, body) : h('div.seat-b', { title: name }, body));
     };
-    const empty = room.seats.filter(s => s.kind === 'empty').length;
-    /* 每一隊自己有「加入」和「加電腦」，人數不必平均 */
-    const col = t => {
-      const list = room.seats.map((s, i) => (s.kind !== 'empty' && s.team === t ? mk(s, i) : null)).filter(Boolean);
-      return h('div.team.t' + t, { role: 'list' }, h('h3', {}, h('span', { t: 'team.' + t }), h('i', { text: String(list.length) })), list, room.playing ? null : h('div.team-a', {}, (my ? my.team !== t : empty) ? U.btn('room.here', () => Net.send(my ? { type: 'team', to: t } : { type: 'sit', team: t }), 'mini', { 'data-f': 'jn' + t }) : null, host && empty ? U.btn('room.addai', () => Net.send({ type: 'addai', level: 'normal', team: t }), 'mini.ghost', { 'data-f': 'ai' + t }) : null));
-    };
-    ui.seats.replaceChildren(...[0, 1, 2, 3].map(col),
-      h('div.empties', {}, h('span', { t: 'room.empty', v: { n: empty } }), me.seat < 0 && empty && !room.playing ? U.btn('room.sit', () => Net.send({ type: 'sit' }), 'mini.main', { 'data-f': 'sit' }) : null));
+    /* 同一隊排在一起，空位在最後 */
+    const order = room.seats.map((s, i) => [s, i]).sort((a, b) => (a[0].kind === 'empty') - (b[0].kind === 'empty') || a[0].team - b[0].team || a[1] - b[1]), n = room.seats.filter(s => s.kind !== 'empty').length;
+    ui.seats.replaceChildren(...order.map(([s, i]) => card(s, i)));
+    U.setText(ui.count, 'room.n', { n, max: room.seats.length });
+    ui.teams.set(my ? my.team : -1, room.playing || (!my && n === room.seats.length));
+    const look = my ? my.look : Store.profile.look, key = look + (my ? my.team : 0) + room.playing;
+    if (ui.lookKey !== key) {
+      ui.lookKey = key; U.setText(ui.lookName, 'look.' + look);
+      ui.looks.replaceChildren(...Art.LOOKS.map(l => h('button.cast-b.t' + (my ? my.team : 0), { type: 'button', role: 'radio', ta: 'look.' + l, 'aria-checked': String(l === look), disabled: room.playing, 'data-f': 'l' + l, on: U.click(() => { Store.profile.look = l; Store.save('profile'); Net.profile(prof()); Net.send(Object.assign({ type: 'profile' }, prof())); if (room.you.seat < 0) paintRoom(); }) }, Art.face(l, my ? my.team : 0, 48))));
+    }
+    if (ui.manage) ui.manage();
     U.setText(ui.specs, 'room.specs', { n: room.specs.length, names: room.specs.map(s => s.name).join('、') });
     const iv = room.invites || {};
     ui.inv.replaceChildren(...(host ? [U.btn('inv.player', () => share('player'), 'mini', { 'data-f': 'ip' }), U.btn('inv.spec', () => share('spectator'), 'mini', { 'data-f': 'is' }), iv.player || iv.spectator ? U.btn('inv.revoke', () => { Net.send({ type: 'revoke' }); U.toast('inv.revoked'); }, 'mini.ghost', { 'data-f': 'ir' }) : null].filter(Boolean) : []));

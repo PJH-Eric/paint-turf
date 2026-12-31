@@ -31,16 +31,16 @@ test('開始條件：至少兩隊有人、人數不必平均、其他人要準�
   assert.equal(r.room('a').seats[1].team, 2, '改成換了自己'); r.say('b', 'team', { to: 1 });
   r.say('a', 'team', { seat: i, to: 0 }); assert.equal(r.room('a').block, null, '3 對 1 也可以'); r.say('a', 'team', { seat: 1 }); assert.equal(r.room('a').seats[1].team, 1, '房主不能換真人的隊');
 });
-test('最多 4 隊 16 人：可指定隊伍、1v2v3v4 能開始、自動入座維持平均', () => {
-  const r = duo(); assert.equal(r.room('a').seats.length, 16);
+test('最多 4 隊 8 人：可指定隊伍、1v1v2v4 能開始、自動入座維持平均', () => {
+  const r = duo(); assert.equal(r.room('a').seats.length, 8);
   for (const to of [4, -1, 1.5, 'x']) r.say('b', 'team', { to }); assert.equal(r.room('b').seats[1].team, 1, '不存在的隊伍不能選');
   r.say('b', 'team', { to: 3 }); assert.equal(r.room('b').seats[1].team, 3);
-  for (const t of [1, 1, 2, 2, 2, 3, 3, 3]) r.say('a', 'addai', { team: t, level: 'easy' });
-  const count = () => [0, 1, 2, 3].map(t => r.room('a').seats.filter(s => s.team === t).length); assert.deepEqual(count(), [1, 2, 3, 4]);
-  r.say('b', 'ready', { on: true }); assert.equal(r.room('a').block, null); r.say('a', 'start'); assert.equal(r.last('b', 'start').info.players.length, 10); assert.equal(r.last('b', 'snap').s.p.length, 10);
+  for (const t of [1, 2, 2, 3, 3, 3]) r.say('a', 'addai', { team: t, level: 'easy' });
+  const count = () => [0, 1, 2, 3].map(t => r.room('a').seats.filter(s => s.team === t).length); assert.deepEqual(count(), [1, 1, 2, 4]);
+  r.say('b', 'ready', { on: true }); assert.equal(r.room('a').block, null); r.say('a', 'start'); assert.equal(r.last('b', 'start').info.players.length, 8); assert.equal(r.last('b', 'snap').s.p.length, 8);
   const e = duo(); e.say('a', 'addai', { team: 3 }); e.say('b', 'ready', { on: true }); e.say('a', 'start'); assert.deepEqual(new Set(e.last('a', 'start').info.players.map(p => p.team)), new Set([0, 1, 3]), '3 隊也能開始');
-  const q = duo(); q.say('a', 'addai', { team: 2 }); for (let i = 0; i < 20; i++) q.say('a', 'addai'); assert.equal(q.room('a').seats.filter(s => s.kind !== 'empty').length, 16);
-  assert.deepEqual([0, 1, 2, 3].map(t => q.room('a').seats.filter(s => s.team === t).length), [6, 5, 5, 0]);
+  const q = duo(); q.say('a', 'addai', { team: 2 }); for (let i = 0; i < 20; i++) q.say('a', 'addai'); assert.equal(q.room('a').seats.filter(s => s.kind !== 'empty').length, 8);
+  assert.deepEqual([0, 1, 2, 3].map(t => q.room('a').seats.filter(s => s.team === t).length), [3, 3, 2, 0]);
 });
 test('換隊：每位玩家都能自己選隊，觀戰者可以直接坐進指定的隊', () => {
   const r = duo(); for (const k of ['a', 'b']) for (const to of [3, 0, 2, 1]) { r.say(k, 'team', { to }); assert.equal(r.room(k).seats[k === 'a' ? 0 : 1].team, to); }
@@ -101,7 +101,7 @@ test('聊天：限速、消毒、對局中觀戰頻道分開；大廳聊天私�
 });
 test('在線人數、房間上限、名稱清理', () => {
   const r = duo(); r.in('c'); assert.equal(r.last('c', 'online').n, 3); r.hub.disconnect('b'); assert.equal(r.last('c', 'online').n, 2);
-  r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 16, '座位數固定'); assert.equal(q.settings.time, 120); assert.equal(q.settings.items, false);
+  r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 8, '座位數固定'); assert.equal(q.settings.time, 120); assert.equal(q.settings.items, false);
   assert.deepEqual(require('../lib/rooms.js').LOOKS, [...require('fs').readFileSync(require('path').join(__dirname, '../public/js/art.js'), 'utf8').match(/const LOOKS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), '前後端的角色清單要一致');
   for (let i = 0; i < 6; i++) r.say('a', 'addai');
   for (const k of ['a', 'b']) r.say(k, 'profile', { name: k, look: 'cat' });
