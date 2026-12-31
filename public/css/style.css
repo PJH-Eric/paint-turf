@@ -312,3 +312,61 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
   .side .chat-log { min-height: 70px; }
   .side .chat-f .input { min-height: 40px; }
 }
+
+/* ---------- 手機／平板版面調整（2026-12-31） ---------- */
+/* 排名列：8 人時允許換行置中，不橫向溢出 */
+.ranks { flex-wrap: wrap; max-width: 100%; }
+.rk { max-width: 100%; }
+/* 觸控目標：快速訊息與聊天晶片至少 44px */
+.chip { min-height: 44px; }
+@media (max-width: 600px) and (orientation: portrait) { .side .chip { min-height: 40px; } }
+
+/* 手機直向（≤480px）：縮小邊距與 HUD，給畫布更多空間 */
+@media (max-width: 480px) {
+  .page { padding-inline: calc(12px + var(--sr)) calc(12px + var(--sl)); }
+  .home-in { width: calc(100% - 24px); padding: 22px 18px 18px; border-radius: 28px 34px 26px 36px; }
+  .logo { font-size: clamp(34px, 9.5vw, 44px); }
+  .tag { margin: 6px 0 16px; font-size: 15px; }
+  .home-main { gap: 11px; } .btn.big { min-height: 60px; font-size: 20px; }
+  .home-sub { gap: 8px; margin-top: 14px; } .home-sub .btn { min-height: 50px; padding-inline: 10px; }
+  .hud-top { width: calc(100% - 16px); }
+  .minimap { width: 86px; height: 86px; top: calc(172px + var(--st)); right: calc(10px + var(--sr)); border-radius: 18px 21px 17px 20px; }
+  .zoom { top: calc(268px + var(--st)); right: calc(8px + var(--sr)); width: 90px; }
+  .zoom .icon-btn { width: 44px; height: 44px; }
+  .side { width: min(248px, calc(100% - 112px)); top: calc(168px + var(--st)); padding: 10px; }
+  .use { width: 84px; height: 84px; right: calc(16px + var(--sr)); bottom: calc(24px + var(--sb)); }
+  .use.left { left: calc(16px + var(--sl)); }
+  .use-tip { right: calc(110px + var(--sr)); bottom: calc(32px + var(--sb)); max-width: min(210px, calc(100vw - 128px)); }
+  .game:has(.use.left) .use-tip { left: calc(110px + var(--sl)); }
+  .dialog-head { padding: 12px 12px 4px 18px; } .dialog-head h2 { font-size: 21px; }
+  .mask { padding-inline: calc(10px + var(--sr)) calc(10px + var(--sl)); }
+  .seats { gap: 6px; } .room-cols { gap: 12px; }
+  .chat-log { height: 128px; }
+}
+/* 手機橫向（矮螢幕）：HUD 貼齊頂部、小地圖與道具鈕再縮 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .hud-top { width: min(420px, calc(100% - 380px)); }
+  .minimap { width: 80px; height: 80px; top: calc(66px + var(--st)); }
+  .zoom { top: calc(156px + var(--st)); width: 84px; }
+  .use { width: 76px; height: 76px; bottom: calc(18px + var(--sb)); }
+  .home-in { margin-top: calc(56px + var(--st)); }
+}
+/* 平板直向（700–1100px）：HUD 與小地圖放大、內容不貼邊 */
+@media (min-width: 700px) and (max-width: 1100px) and (orientation: portrait) {
+  .page { padding-inline: calc(28px + var(--sr)) calc(28px + var(--sl)); }
+  .hud-top { top: calc(14px + var(--st)); width: min(540px, calc(100% - 340px)); min-width: 380px; }
+  .minimap { top: calc(84px + var(--st)); width: 124px; height: 124px; }
+  .zoom { top: calc(220px + var(--st)); width: 124px; }
+  .side { top: calc(80px + var(--st)); width: 272px; }
+  .use { width: 100px; height: 100px; }
+  .dialog { width: min(640px, 100%); } .dialog.res { width: min(860px, 100%); }
+  .seats { gap: 10px; } .cast-b { min-height: 52px; }
+}
+/* 平板橫向（821–1180px）：兩欄房間留白加大、HUD 置中不壓小地圖 */
+@media (min-width: 821px) and (max-width: 1180px) and (orientation: landscape) {
+  .page { padding-inline: calc(24px + var(--sr)) calc(24px + var(--sl)); }
+  .hud-top { width: min(520px, calc(100% - 420px)); }
+  .minimap { width: 128px; height: 128px; top: calc(80px + var(--st)); }
+  .zoom { top: calc(220px + var(--st)); width: 128px; }
+  .use { width: 96px; height: 96px; }
+}
