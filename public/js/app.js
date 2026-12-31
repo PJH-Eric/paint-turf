@@ -65,7 +65,7 @@
   /** 目前的角色與更換按鈕 */
   function hero(after) {
     const pic = h('span.hero-pic'), name = h('b'), paint = () => { pic.replaceChildren(Art.face(Store.profile.look, 0, 60, { happy: true })); U.setText(name, 'look.' + Store.profile.look); }; paint();
-    return h('div.field.hero-row', {}, h('div.field-l', {}, h('span', { t: 'look.mine' })), h('div.hero-in', {}, pic, name, U.btn('home.look', () => App.pickLook(() => { paint(); after(); }), '')));
+    return h('div.field.hero-row', {}, h('div.field-l', {}, h('span', { t: 'look.mine' })), h('div.hero-in', {}, pic, h('span.hero-names', {}, name, h('small', {}, h('span', { t: 'nick' }), '：', h('span', { text: App.name() }))), U.btn('home.look', () => App.pickLook(() => { paint(); after(); }), '')));
   }
   function solo() {
     const s = Store.solo, save = (k, v) => { s[k] = v; Store.save('solo'); };
