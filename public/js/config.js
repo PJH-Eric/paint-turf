@@ -7,6 +7,7 @@
  *   2. 建置時注入（scripts/inject-server-url.js 會改寫下面 INJECTED 那一行）
  *   3. 頁面本身就是伺服器發出來的 → 用同源
  *   4. 都不是 → null，代表只能玩單機
+ * 主要伺服器（Render）連不上時，net.js 會改連 standbyUrl（Cloudflare 備援）。
  */
 (function (root) {
   'use strict';
@@ -14,6 +15,10 @@
   /* GAME_SERVER_URL:BEGIN 這一行由 scripts/inject-server-url.js 改寫，請勿更動格式 */
   var INJECTED = '';
   /* GAME_SERVER_URL:END */
+
+  /* GAME_STANDBY_URL:BEGIN 備援後端，同樣由 scripts/inject-server-url.js 改寫 */
+  var STANDBY = '';
+  /* GAME_STANDBY_URL:END */
 
   function resolve(injected, queryValue, pageProtocol, pageOrigin) {
     var raw = String(queryValue || injected || '').trim();
@@ -35,17 +40,24 @@
     return { url: raw.replace(/\/+$/, ''), source: source, status: 'ok', error: null };
   }
 
-  var query = '';
+  var query = '', query2 = '';
   try {
-    query = new URLSearchParams(root.location ? root.location.search : '').get('server') || '';
-  } catch (e) { query = ''; }
+    var params = new URLSearchParams(root.location ? root.location.search : '');
+    query = params.get('server') || '';
+    query2 = params.get('standby') || '';   /* 只給本機測試備援切換用 */
+  } catch (e) { query = ''; query2 = ''; }
 
   var result = root.location
     ? resolve(INJECTED, query, root.location.protocol, root.location.origin)
     : resolve(INJECTED, '', '', '');
 
+  /* 備援只搭配建置時注入的正式伺服器；指定 ?server= 時就直連那一台 */
+  var spare = query2 || (result.source === 'injected' ? STANDBY : '');
+  if (spare && root.location) spare = resolve('', spare, root.location.protocol, '').url;
+
   root.Config = {
     serverUrl: result.url,
+    standbyUrl: result.url && spare && spare !== result.url ? spare : null,
     source: result.source,
     status: result.status,
     error: result.error,

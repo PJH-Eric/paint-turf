@@ -124,7 +124,7 @@
     root.Online.init(App); App.apply();
     const q = new URLSearchParams(location.search);
     let resume = false; try { resume = sessionStorage.getItem('paint-turf:in') === '1'; } catch (e) { /* 無痕 */ }
-    if (q.get('room') && q.get('invite')) root.Online.enter({ room: q.get('room').toUpperCase().slice(0, 8), token: q.get('invite').slice(0, 64) });
+    if (q.get('room') && q.get('invite')) root.Online.enter({ room: q.get('room').toUpperCase().slice(0, 8), token: q.get('invite').slice(0, 64), backend: q.get('backend') });
     else if (resume) root.Online.enter();                 /* 對局中重新整理：直接回到原房間 */
     else App.home();
     root.addEventListener('pagehide', () => { try { if (App.isOnline && root.Online.room) sessionStorage.setItem('paint-turf:in', '1'); else sessionStorage.removeItem('paint-turf:in'); } catch (e) { /* 無痕 */ } });

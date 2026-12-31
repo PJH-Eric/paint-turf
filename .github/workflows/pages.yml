@@ -26,6 +26,7 @@ jobs:
       - name: 注入 server URL（Repository variable GAME_SERVER_URL）
         env:
           GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL }}
+          GAME_STANDBY_URL: ${{ vars.GAME_STANDBY_URL || 'https://paint-turf-backup.eric-games.workers.dev' }}
         run: |
           if [ -n "$GAME_SERVER_URL" ]; then node scripts/inject-server-url.js; else echo "未設定 GAME_SERVER_URL：只有單機模式"; fi
       - uses: actions/configure-pages@v5

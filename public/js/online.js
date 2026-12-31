@@ -8,7 +8,9 @@
   /* ---------- 進出線上模式 ---------- */
   function enter(inv) {
     if (inv) { invite = Object.assign({ state: 'wait' }, inv); askedInvite = false; }
-    wire(); App.name(); Net.open(prof());
+    wire(); App.name();
+    let resume = false; try { resume = sessionStorage.getItem('paint-turf:in') === '1'; } catch (e) { /* 無痕 */ }
+    Net.open(prof(), inv ? inv.backend : resume ? Net.pinned : null);
     App.show('lobby', lobby);
     if (!lobbyChat) initLobbyChat();
     if (Net.status === 'open') onStatus('open');
@@ -78,11 +80,11 @@
     App.setOnline(true);
     ui = {};
     ui.name = h('input.input', { type: 'text', maxlength: 10, ta: 'nick', value: Store.profile.name, autocomplete: 'off', enterkeyhint: 'done', on: { change: () => { if (saveName()) Net.send(Object.assign({ type: 'profile' }, prof())); } } });
-    ui.stat = h('p.net', { role: 'status' }); ui.inv = h('div'); ui.list = h('div.rooms', { role: 'list' });
+    ui.stat = h('p.net', { role: 'status' }); ui.spare = h('p.net.warn.spare', { t: 'net.backup', role: 'status', hidden: true }); ui.inv = h('div'); ui.list = h('div.rooms', { role: 'list' });
     ui.go = [U.btn('lobby.quick', () => act({ type: 'quick' }), 'main'), U.btn('lobby.create', () => act({ type: 'create' }), ''), U.btn('lobby.private', () => act({ type: 'create', private: true }), 'ghost')];
     const el = h('div.page.lobby', {}, App.bar('lobby.title', exit), ui.inv,
       h('div.lobby-top', {}, h('div.me-row', {}, h('span.fld', { t: 'nick' }), ui.name, App.lookButton(() => Net.send(Object.assign({ type: 'profile' }, prof())))), h('div.row', {}, ui.go)),
-      h('div.list-h', {}, h('h2', { t: 'lobby.rooms' }), ui.stat), ui.list);
+      h('div.list-h', {}, h('h2', { t: 'lobby.rooms' }), ui.stat), ui.spare, ui.list);
     setTimeout(paintLobby);
     return el;
   }
@@ -91,6 +93,7 @@
     const s = Net.status, ok = s === 'open';
     if (ok && online != null) U.setText(ui.stat, 'lobby.online', { n: online }); else U.setText(ui.stat, 'net.' + (ok ? 'open' : s));
     ui.go.forEach(b => { b.disabled = !ok; });
+    ui.spare.hidden = !(ok && Net.backend === 'cloudflare');
     if (invite) {
       const st = invite.state, good = st === 'ok';
       ui.inv.replaceChildren(h('section.invite', { role: 'region', ta: 'inv.title' }, h('b', { t: good ? 'inv.to' : st === 'wait' ? 'inv.wait' : 'fail.' + st, v: { room: invite.room, name: invite.name || '' } }), good ? h('p', { t: invite.watch ? 'inv.watch' : 'inv.play' }) : null,
@@ -104,7 +107,7 @@
         open ? U.btn('room.join', () => join(r.id, 'player'), 'main') : null, U.btn('room.watch', () => join(r.id, 'spectator'), 'ghost'));
     }));
   }
-  function clearUrl() { try { const u = new URL(location.href); if (u.searchParams.has('room')) { u.searchParams.delete('room'); u.searchParams.delete('invite'); history.replaceState(history.state, '', u); } } catch (e) { /* 忽略 */ } }
+  function clearUrl() { try { const u = new URL(location.href); if (u.searchParams.has('room')) { u.searchParams.delete('room'); u.searchParams.delete('invite'); u.searchParams.delete('backend'); history.replaceState(history.state, '', u); } } catch (e) { /* 忽略 */ } }
 
   /* ---------- 房間 ---------- */
   function showRoom() { sess = null; U.closeAll(); App.show('room', roomPage); }
@@ -160,6 +163,8 @@
     const u = new URL(location.href); u.search = ''; u.hash = '';
     const cur = new URLSearchParams(location.search); if (cur.get('server')) u.searchParams.set('server', cur.get('server'));
     u.searchParams.set('room', room.id); u.searchParams.set('invite', token); u.searchParams.set('lang', root.I18N.lang);
+    if (root.Config.standbyUrl) u.searchParams.set('backend', Net.backend);
+    if (cur.get('standby')) u.searchParams.set('standby', cur.get('standby'));
     const box = h('input.input.link', { type: 'text', readonly: true, value: u.href, ta: 'inv.link' });
     const copy = () => { const done = () => U.toast('inv.copied'), old = () => { box.focus(); box.select(); try { document.execCommand('copy') ? done() : U.toast('inv.manual'); } catch (e) { U.toast('inv.manual'); } }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(u.href).then(done, old); else old(); };
     U.dialog(role === 'player' ? 'inv.player' : 'inv.spec', h('div.stack', {}, h('p', { t: 'inv.tip' }), box), { cls: 'small', foot: [U.btn('inv.copy', copy, 'main'), navigator.share ? U.btn('inv.share', () => navigator.share({ title: T('title'), url: u.href }).catch(() => {}), '') : null].filter(Boolean) });

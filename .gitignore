@@ -6,3 +6,4 @@ shots/
 *.tmp
 .DS_Store
 Thumbs.db
+.wrangler/

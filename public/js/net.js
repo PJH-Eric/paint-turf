@@ -1,7 +1,10 @@
 /* ===== net.js — 連線層：只有進入線上模式才會 open()；斷線自動重連，離開即關閉並停止所有計時器 ===== */
 (function (root) {
   'use strict';
-  const KEY = 'paint-turf:session';
+  const KEY = 'paint-turf:session', PIN = 'paint-turf:backend';
+  /* Render 免費主機冷啟動要數十秒，給久一點；HOLD 內斷線只重連同一台，房間和席位才找得回來 */
+  const WAIT = { render: 25000, cloudflare: 10000 }, HOLD = 30000;
+  let at = 0, since = 0;
   let ws = null, want = false, status = 'idle', retry = 0, timer = 0, pinger = 0, heard = 0, rtt = 0, hello = {}, memKey = '';
   const on_ = {}, watchers = [];
 
@@ -14,10 +17,24 @@
   }
   function set(s) { if (status === s) return; status = s; if (root.ServerOutage) root.ServerOutage.state(s === 'idle' ? 'idle' : s); watchers.forEach(f => f(s)); }
 
-  function open(profile) {
+  function ends() {
+    const c = root.Config, list = [{ id: 'render', url: c.serverUrl }];
+    if (c.standbyUrl) list.push({ id: 'cloudflare', url: c.standbyUrl });
+    return list;
+  }
+  /** pin：邀請連結或重新整理前所在的後端（'render'／'cloudflare'） */
+  function open(profile, pin) {
     if (profile) hello = profile;
     if (want) return;
+    const i = ends().findIndex(e => e.id === pin);
+    at = Math.max(0, i); since = i < 0 ? 0 : Date.now();
     want = true; retry = 0; connect();
+  }
+  /** 這一台連不上：超過保留時間就換另一台 */
+  function lost() {
+    const n = ends().length;
+    if (n > 1 && (!since || Date.now() - since > HOLD)) { at = (at + 1) % n; since = 0; retry = 0; }
+    again();
   }
   function connect() {
     clearTimeout(timer);
@@ -25,16 +42,17 @@
     const cfg = root.Config;
     if (cfg.status !== 'ok' || !cfg.serverUrl) { set('unset'); return; }
     set(retry ? 'retrying' : 'connecting');
-    const u = new URL(cfg.serverUrl); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/\/+$/, '') + '/ws';
-    let me; try { me = ws = new WebSocket(u); } catch (e) { again(); return; }
-    /* 免費主機冷啟動可能要數十秒，給足時間再重試 */
-    const slow = setTimeout(() => { if (ws === me && me.readyState === 0) { ws = null; me.close(); again(); } }, 25000);
+    const end = ends()[at] || ends()[0];
+    const u = new URL(end.url); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/\/+$/, '') + '/ws';
+    let me; try { me = ws = new WebSocket(u); } catch (e) { lost(); return; }
+    const slow = setTimeout(() => { if (ws === me && me.readyState === 0) { ws = null; me.close(); lost(); } }, WAIT[end.id]);
     me.onopen = () => {
       clearTimeout(slow);
       if (ws !== me) { me.close(); return; }
-      retry = 0; heard = Date.now();
+      retry = 0; heard = Date.now(); since = 0;
+      try { sessionStorage.setItem(PIN, end.id); } catch (e) { /* 無痕 */ }
       me.send(JSON.stringify(Object.assign({ type: 'hello', key: key() }, hello)));
-      const beat = () => { if (Date.now() - heard > 9000 && !document.hidden) { ws = null; clearInterval(pinger); me.close(); again(); return; } send({ type: 'ping', t: performance.now() }); };
+      const beat = () => { if (Date.now() - heard > 9000 && !document.hidden) { ws = null; clearInterval(pinger); me.close(); since = Date.now(); again(); return; } send({ type: 'ping', t: performance.now() }); };
       clearInterval(pinger); pinger = setInterval(beat, 2000); beat();
       set('open');
     };
@@ -46,11 +64,15 @@
       if (m.type === 'replaced') { close(); }
       (on_[m.type] || []).forEach(f => f(m));
     };
-    me.onclose = () => { clearTimeout(slow); if (ws !== me) return; ws = null; clearInterval(pinger); again(); };
+    me.onclose = () => {
+      clearTimeout(slow); if (ws !== me) return; ws = null; clearInterval(pinger);
+      if (status === 'open') { since = Date.now(); again(); } else lost();
+    };
   }
   function again() { if (!want) { set('idle'); return; } retry++; rtt = 0; set('retrying'); clearTimeout(timer); timer = setTimeout(connect, Math.min(8000, 500 * Math.pow(1.6, retry))); }
   function close() { want = false; clearTimeout(timer); clearInterval(pinger); rtt = 0; const w = ws; ws = null; if (w) try { w.close(); } catch (e) { /* 已關 */ } set('idle'); }
   function send(m) { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
 
-  root.Net = { open, close, send, on(t, f) { (on_[t] = on_[t] || []).push(f); }, watch(f) { watchers.push(f); }, profile(p) { hello = p; }, get status() { return status; }, get rtt() { return rtt; } };
+  root.Net = { open, close, send, on(t, f) { (on_[t] = on_[t] || []).push(f); }, watch(f) { watchers.push(f); }, profile(p) { hello = p; }, get backend() { return (ends()[at] || ends()[0]).id; },
+    get pinned() { try { return sessionStorage.getItem(PIN); } catch (e) { return null; } }, get status() { return status; }, get rtt() { return rtt; } };
 })(typeof self !== 'undefined' ? self : this);

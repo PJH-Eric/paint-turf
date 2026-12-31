@@ -1,0 +1,22 @@
+# Cloudflare 備援後端（只提供 /ws 與 /health）；主要後端是 Render，前端在 GitHub Pages。
+# 部署：在專案根目錄執行 npx wrangler deploy（或讓 Cloudflare Workers Builds 連 GitHub 自動部署）。
+name = "paint-turf-backup"
+main = "cloudflare/worker.mjs"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+# 允許連線的前端來源（只要網域，不含路徑）
+GAME_ALLOWED_ORIGIN = "https://pjh-eric.github.io"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "GameLobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameLobby"]
+
+[observability]
+enabled = true

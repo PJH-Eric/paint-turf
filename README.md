@@ -24,6 +24,7 @@
 
     node --test                        # 規則、電腦強度、房間、連線、紀錄、翻譯
     node scripts/browser-audit.js      # 用系統的 Chrome／Edge 巡檢所有畫面，截圖在 shots/
+    node scripts/failover-check.js     # 備援切換實測（要先開 wrangler dev，見下方）
 
 ## 程式結構
 
@@ -34,12 +35,24 @@
 | `public/js/render.js`、`art.js`、`scene.js` | 2.5D 畫布、小怪獸與道具，全部由程式繪製 |
 | `public/js/game.js` | 對局畫面、操作與結算 |
 | `public/js/online.js`、`net.js` | 線上大廳、房間與連線 |
-| `lib/rooms.js`、`server.js` | 伺服器權威的房間與對局；用戶端只送移動方向和使用道具 |
+| `lib/rooms.js`、`lib/gate.js` | 伺服器權威的房間與對局、連線限速；用戶端只送移動方向和使用道具 |
+| `server.js`、`cloudflare/worker.mjs` | Render（主要）與 Cloudflare（備援）兩個入口，共用 `lib/` |
 
-## 部署（前端 GitHub Pages、後端 Render）
+## 部署（前端 GitHub Pages、後端 Render＋Cloudflare 備援）
 
 1. 在 Render 用 `render.yaml` 建立服務，`GAME_ALLOWED_ORIGIN` 填前端網址（只填網域，不含路徑）。
 2. 在 GitHub repo 的 Actions variables 新增 `GAME_SERVER_URL`，值是 Render 的 https 網址。
 3. Pages 的來源選 GitHub Actions，推送 `main` 就會測試並部署。
 
-房間只存在伺服器記憶體，重新部署或免費方案休眠時會消失。伺服器只能開一個實例。
+4. Cloudflare 備援：在專案根目錄執行 `npx wrangler deploy`（`wrangler.toml`，Worker 名稱 `paint-turf-backup`）。網址和預設不同時，另外設定 Actions variable `GAME_STANDBY_URL`。前端網域不是 `pjh-eric.github.io` 時，要改 `wrangler.toml` 的 `GAME_ALLOWED_ORIGIN`。
+
+本機測試備援：先 `npx wrangler dev --port 8787 --var GAME_ALLOWED_ORIGIN:*`，再開 `http://localhost:3140/?server=http://127.0.0.1:9&standby=http://127.0.0.1:8787`。
+
+### 備援怎麼切換
+
+- 進線上模式先連 Render，25 秒內連不上就改連 Cloudflare，之後兩台輪流重試。
+- 對局或房間中斷線，前 30 秒只重連原本那台，席位才找得回來。
+- 邀請連結帶 `backend=`，受邀的人會連到房主所在的那一台。
+- 兩台的房間、大廳聊天與在線人數是分開的。Render 剛從休眠醒來超過 25 秒時，先到的人可能被分到備援。
+
+房間只存在伺服器記憶體，重新部署或免費方案休眠時會消失。每一邊都只開一個實例。

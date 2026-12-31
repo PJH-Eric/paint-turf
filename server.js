@@ -4,7 +4,7 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const ws = require('./lib/ws.js');
-const { createHub } = require('./lib/rooms.js');
+const { createGate } = require('./lib/gate.js');
 
 const ROOT = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -14,8 +14,7 @@ function createServer(opt) {
   const allow = String(opt.allowOrigin || process.env.GAME_ALLOWED_ORIGIN || '*').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
   const any = allow.includes('*');
   const okOrigin = (o, host) => any || !o || allow.includes(o.replace(/\/+$/, '')) || o.replace(/^https?:\/\//, '') === host;
-  const sockets = new Map();
-  const hub = createHub(Object.assign({ emit(key, msg) { const s = sockets.get(key); if (s && s.alive) s.sendJSON(msg); } }, opt.hub));
+  const gate = createGate(opt.hub), hub = gate.hub, peers = new Set();
 
   const server = http.createServer((req, res) => {
     let p;
@@ -41,34 +40,18 @@ function createServer(opt) {
     path: '/ws',
     verify: req => okOrigin(req.headers.origin, req.headers.host),
     onConnection(sock) {
-      let key = null, budget = 120, at = Date.now();
-      const wait = setTimeout(() => { if (!key) sock.close(); }, 5000);
-      sock.on('message', text => {
-        /* 每條連線每秒最多約 60 則、可短暫累積；超量直接忽略 */
-        const t = Date.now(); budget = Math.min(120, budget + (t - at) * 0.06); at = t;
-        if (budget < 1 || text.length > 2000) return;
-        budget--;
-        let m; try { m = JSON.parse(text); } catch (e) { return; }
-        if (!m || typeof m.type !== 'string') return;
-        if (!key) {
-          if (m.type !== 'hello' || typeof m.key !== 'string' || !/^[\w-]{16,64}$/.test(m.key)) return;
-          key = m.key; clearTimeout(wait);
-          const old = sockets.get(key);
-          sockets.set(key, sock);
-          if (old) { old.sendJSON({ type: 'replaced' }); old.close(); }
-          hub.connect(key, m);
-          return;
-        }
-        if (sockets.get(key) === sock) hub.handle(key, m);
-      });
-      sock.on('close', () => { clearTimeout(wait); if (key && sockets.get(key) === sock) { sockets.delete(key); hub.disconnect(key); } });
+      const peer = gate.accept({ send: m => { if (sock.alive) sock.sendJSON(m); }, close: () => sock.close() });
+      const wait = setTimeout(() => { if (!peer.key) sock.close(); }, 5000);
+      peers.add(sock);
+      sock.on('message', text => { peer.message(text); if (peer.key) clearTimeout(wait); });
+      sock.on('close', () => { clearTimeout(wait); peers.delete(sock); peer.closed(); });
     }
   });
 
   const loop = setInterval(() => hub.tick(), 16);
-  const beat = setInterval(() => { const t = Date.now(); sockets.forEach(s => { if (t - s.lastSeen > 20000) s.close(); else s.ping(); }); }, 5000);
+  const beat = setInterval(() => { const t = Date.now(); peers.forEach(s => { if (t - s.lastSeen > 20000) s.close(); else s.ping(); }); }, 5000);
   server.on('close', () => { clearInterval(loop); clearInterval(beat); });
-  return { server, hub, sockets };
+  return { server, hub, sockets: peers };
 }
 
 if (require.main === module) {
