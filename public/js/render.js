@@ -93,8 +93,8 @@
       const size = Math.max(12, Math.min(15, ts * 0.32)), key = s + '|' + size, set = g => { g.font = '700 ' + size + 'px ' + (font = font || getComputedStyle(cv).fontFamily); };
       let w = widths.get(key); if (!w) { set(c); widths.set(key, w = Math.ceil(c.measureText(s).width) + 14); }
       stick('n' + team + me + key, X, Y, w + 4, 24, w / 2 + 2, 12, g => {
-        g.fillStyle = me ? '#fff8ea' : Art.TEAM[team].flag; g.beginPath(); g.roundRect(-w / 2, -10, w, 20, 9); g.fill(); g.strokeStyle = Art.TEAM[team].deep; g.lineWidth = 1.5; g.stroke();
-        set(g); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = Art.INK; g.fillText(s, 0, 1);
+        g.fillStyle = 'rgba(58,38,54,.72)'; g.beginPath(); g.roundRect(-w / 2, -10, w, 20, 9); g.fill(); g.strokeStyle = me ? '#fff8ea' : Art.TEAM[team].flag; g.lineWidth = 1.5; g.stroke();
+        set(g); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff8ea'; g.fillText(s, 0, 1);
       });
     }
     /** 地面畫在比畫面大一圈的底圖上，鏡頭走出範圍才重畫 */
@@ -400,11 +400,11 @@
     let a = Infinity, b = -Infinity, e = Infinity, g = -Infinity;
     for (let i = 0; i < st.length; i += 4) { a = Math.min(a, st[i + 1] / F); b = Math.max(b, st[i + 1] / F); e = Math.min(e, st[i + 2] / F); g = Math.max(g, st[i + 2] / F); }
     if (a === Infinity) { a = -8; b = 8; e = -5; g = 5; }
-    const cx = (a + b) / 2, cy = (e + g) / 2, k = Math.min(w / (b - a + 5), h / (g - e + 5), 14);
+    const cx = (a + b) / 2, cy = (e + g) / 2, k = Math.min(w / (b - a + 2), h / (g - e + 2), 20);   /* 只框有塗色範圍，裁掉空白放大 */
     const X = x => (x - cx) * k + w / 2, Y = y => (y - cy) * k + h / 2;
     const bx0 = Math.floor(cx - w / 2 / k), bx1 = Math.ceil(cx + w / 2 / k), by0 = Math.floor(cy - h / 2 / k), by1 = Math.ceil(cy + h / 2 / k), wide = (bx1 - bx0) * (by1 - by0) > 60000;
     if (!wide) Scene.ground(c, view.map, { sx: X, sy: Y, ts: k, x0: bx0, x1: bx1, y0: by0, y1: by1 }, true);
-    const u = Math.max(1, w / 520), edge = 2.2 * u, least = 1.5 * u;      /* 分享圖比較大，邊框與擺設跟著放大 */
+    const u = Math.max(1, w / 520), edge = 3 * u, least = 2.6 * u;   /* 縮圖線條加粗 */      /* 分享圖比較大，邊框與擺設跟著放大 */
     /* 顏料各畫在透明圖層：full＝整片輪廓（白邊與影子），main＝各隊顏色 */
     function sheet(grow, color) {
       const q = document.createElement('canvas'), l = q.getContext('2d'); q.width = cv.width; q.height = cv.height; l.scale(d, d);
@@ -421,7 +421,7 @@
     const full = sheet(edge, '#fffaf0');
     if (!wide) decor(c, view, X, Y, k, bx0, bx1, by0, by1, full, d, u);
     c.save(); c.shadowColor = 'rgba(58,38,54,.38)'; c.shadowOffsetY = 3 * u * d; c.shadowBlur = 3 * u * d; c.drawImage(full, 0, 0, w, h); c.restore();
-    c.drawImage(sheet(0, ''), 0, 0, w, h);
+    c.drawImage(sheet(0.9 * u, ''), 0, 0, w, h);
   }
   /** 總覽的擺設：縮很小時只在空地上稀疏點綴，不蓋住顏料 */
   function decor(c, view, X, Y, k, x0, x1, y0, y1, full, d, u) {
