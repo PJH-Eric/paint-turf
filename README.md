@@ -1,0 +1,44 @@
+# 顏料搶地盤
+
+操控黏土小怪獸在沒有邊界的大畫布上邊走邊塗色，時間到時，隊伍顏料佔比較高的一隊獲勝。
+
+![3 對 3 對局畫面](docs/game.png)
+
+## 玩法
+
+- 單人對電腦（1 對 1 到 4 對 4，三段難度）或 2–8 人線上對戰，空位可以加電腦。
+- 拖曳畫面任何地方移動；電腦用方向鍵或 WASD，空白鍵使用道具，Esc 暫停。
+- 道具：油漆炸彈（潑一大片並讓對手停住）、滾筒衝刺（又快又寬）、冰凍（附近對手不能動）。被打中只會停一下，不會淘汰。
+- 繁中、簡中、英文；紀錄與成就只存在瀏覽器。
+
+## 在自己的電腦啟動
+
+需要 Node.js 22 到 26，沒有任何套件要安裝。Windows 可以直接點兩下「啟動遊戲.bat」，或執行：
+
+    node server.js
+
+然後開 http://localhost:3140 。同一個 Wi-Fi 的手機可以開 `http://這台電腦的區網 IP:3140` 一起玩。
+
+## 測試
+
+    node --test                        # 規則、電腦強度、房間、連線、紀錄、翻譯
+    node scripts/browser-audit.js      # 用系統的 Chrome／Edge 巡檢所有畫面，截圖在 shots/
+
+## 程式結構
+
+| 檔案 | 內容 |
+| --- | --- |
+| `public/js/rules.js` | 唯一的一份規則，瀏覽器和伺服器共用；畫布是連續筆觸，不是格子 |
+| `public/js/ai.js` | 三段電腦 |
+| `public/js/render.js`、`art.js` | 2.5D 畫布、小怪獸與道具，全部由程式繪製 |
+| `public/js/game.js` | 對局畫面、操作與結算 |
+| `public/js/online.js`、`net.js` | 線上大廳、房間與連線 |
+| `lib/rooms.js`、`server.js` | 伺服器權威的房間與對局；用戶端只送移動方向和使用道具 |
+
+## 部署（前端 GitHub Pages、後端 Render）
+
+1. 在 Render 用 `render.yaml` 建立服務，`GAME_ALLOWED_ORIGIN` 填前端網址（只填網域，不含路徑）。
+2. 在 GitHub repo 的 Actions variables 新增 `GAME_SERVER_URL`，值是 Render 的 https 網址。
+3. Pages 的來源選 GitHub Actions，推送 `main` 就會測試並部署。
+
+房間只存在伺服器記憶體，重新部署或免費方案休眠時會消失。伺服器只能開一個實例。
