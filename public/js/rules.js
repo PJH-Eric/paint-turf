@@ -119,9 +119,13 @@
   }
   /** 半徑 r 的圓放在 (x,y) 會不會壓到障礙物 */
   function blocked(s, x, y, r) {
-    let hit = false; r = r == null ? RADIUS : r;
-    eachRock(s, x, y, r + 1.2, c => { if (Math.hypot(c.x - x, c.y - y) < c.r + r - 1e-3) hit = true; });
-    return hit;
+    r = r == null ? RADIUS : r;
+    const q = r + 1.2, cx1 = Math.floor((x + q) / CHUNK), cy1 = Math.floor((y + q) / CHUNK);
+    for (let cy = Math.floor((y - q) / CHUNK); cy <= cy1; cy++) for (let cx = Math.floor((x - q) / CHUNK); cx <= cx1; cx++) {
+      const l = rocksIn(s, cx, cy);
+      for (let i = 0; i < l.length; i++) { const dx = l[i].x - x, dy = l[i].y - y, m = l[i].r + r - 1e-3; if (dx * dx + dy * dy < m * m) return true; }
+    }
+    return false;
   }
 
   /* ---------- 畫布 ---------- */
@@ -413,6 +417,10 @@
   /** 移動並從圓形障礙物表面滑開；畫面端預測自己的位置也用這一支 */
   function slide(s, x, y, dx, dy) {
     const sub = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.2)), ox = x, oy = y;
+    /* 附近沒有障礙物時直接走，多數時候都是這樣 */
+    let near = false; const far = Math.hypot(dx, dy) + RADIUS + 0.05;
+    eachRock(s, x, y, 1.6 + far, c => { const ax = c.x - x, ay = c.y - y, m = c.r + far; if (ax * ax + ay * ay < m * m) near = true; });
+    if (!near && Number.isFinite(x + y + dx + dy)) { for (let i = 0; i < sub; i++) { x += dx / sub; y += dy / sub; } return { x, y }; }
     for (let i = 0; i < sub; i++) {
       const px = x, py = y;
       x += dx / sub; y += dy / sub;

@@ -62,7 +62,7 @@ export class GameLobby extends DurableObject {
       try { ws.close(1000, ''); } catch (e) { /* 已斷 */ }
       c.peer.closed();
     };
-    c.peer = this.gate.accept({ send: msg => { try { ws.send(JSON.stringify(msg)); } catch (e) { /* 已斷 */ } }, close: () => c.drop() });
+    c.peer = this.gate.accept({ send: msg => { try { ws.send(msg); } catch (e) { /* 已斷 */ } }, close: () => c.drop() });
     this.conns.add(c);
     this.run();
     ws.addEventListener('message', ev => { c.seen = Date.now(); c.peer.message(ev.data); });

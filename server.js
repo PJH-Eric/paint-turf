@@ -40,7 +40,7 @@ function createServer(opt) {
     path: '/ws',
     verify: req => okOrigin(req.headers.origin, req.headers.host),
     onConnection(sock) {
-      const peer = gate.accept({ send: m => { if (sock.alive) sock.sendJSON(m); }, close: () => sock.close() });
+      const peer = gate.accept({ send: m => { if (sock.alive) sock.send(m); }, close: () => sock.close() });
       const wait = setTimeout(() => { if (!peer.key) sock.close(); }, 5000);
       peers.add(sock);
       sock.on('message', text => { peer.message(text); if (peer.key) clearTimeout(wait); });

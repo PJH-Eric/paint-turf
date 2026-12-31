@@ -25,7 +25,7 @@
 
     const flash = () => { track.classList.add('show'); clearTimeout(o.hideT); o.hideT = setTimeout(() => track.classList.remove('show'), 1100); };
     o.update = () => {
-      if (!el.isConnected) return;
+      if (!el.isConnected || el.closest('[hidden]')) return;      /* 收起來的不必量 */
       const v = axis === 'v';
       const size = v ? el.clientHeight : el.clientWidth, total = v ? el.scrollHeight : el.scrollWidth;
       const pos = v ? el.scrollTop : el.scrollLeft;

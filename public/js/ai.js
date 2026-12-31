@@ -23,53 +23,49 @@
   };
   /* 困難的電腦看得到對手的泡泡陷阱，會繞開 */
   const trapped = (s, team, x, y) => s.traps.some(t => t.team !== team && Math.hypot(t.x - x, t.y - y) < Rules.TRAP_R + 0.35);
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+  /* t：第一次找路的時間各自錯開，人多時不會擠在同一格一起算 */
   function createBrain(level, seed) {
-    return { level: LEVELS[level] ? level : 'normal', rand: Rules.rng(seed >>> 0), t: 0, path: [], held: 0, rest: 0, dir: null };
+    return { level: LEVELS[level] ? level : 'normal', rand: Rules.rng(seed >>> 0), t: (seed >>> 0) % 9 * 0.05, path: [], held: 0, rest: 0, dir: null };
   }
 
-  /** 每走到一點時，周圍可搶的面積 */
-  function gain(s, team, x, y, steal) {
-    let g = 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (solid(s, x + dx, y + dy)) continue;
-      const v = mark(s, x + dx, y + dy);
-      const w = dx || dy ? 0.4 : 1.6;
-      if (v === Rules.EMPTY) g += w; else if (v !== team) g += w * steal;
-    }
-    return g;
-  }
+  /* 找路用的暫存格子：以自己為中心，大小固定、重複使用，不必每次建立查表 */
+  const REACH = Math.max(...LEVEL_ORDER.map(l => LEVELS[l].sight)) + 2, SIDE = REACH * 2 + 1, CELLS = SIDE * SIDE;
+  const from = new Int16Array(CELLS), dist = new Uint8Array(CELLS), sum = new Float64Array(CELLS), cell = new Uint8Array(CELLS), loot = new Uint8Array(CELLS), queue = new Int16Array(CELLS);
+  const STEP = [1, -1, SIDE, -SIDE], ROUND = [-SIDE - 1, -SIDE, -SIDE + 1, -1, 0, 1, SIDE - 1, SIDE, SIDE + 1], WALL = 100, UNKNOWN = 255;
 
   function plan(b, s, p) {
-    const cfg = LEVELS[b.level];
-    const sx = Math.floor(p.x), sy = Math.floor(p.y), start = Rules.keyOf(sx, sy);
-    const from = new Map([[start, -1]]), dist = new Map([[start, 0]]), sum = new Map([[start, 0]]);
-    const q = [start];
-    let best = -1, bestScore = -Infinity;
-    for (let h = 0; h < q.length; h++) {
-      const c = q[h], d = dist.get(c), cx = Rules.xOf(c), cy = Rules.yOf(c);
+    const cfg = LEVELS[b.level], team = p.team, steal = cfg.steal, ox = Math.floor(p.x) - REACH, oy = Math.floor(p.y) - REACH, start = REACH * SIDE + REACH;
+    from.fill(-2); cell.fill(UNKNOWN); loot.fill(0);
+    /* 這一格是牆，還是哪一隊的顏料；看過就記住 */
+    const look = i => { let v = cell[i]; if (v === UNKNOWN) { const x = ox + i % SIDE, y = oy + Math.floor(i / SIDE); cell[i] = v = solid(s, x, y) ? WALL : mark(s, x, y); } return v; };
+    if (!p.item) for (const i of s.items) { const x = Math.floor(i.x) - ox, y = Math.floor(i.y) - oy; if (x >= 0 && y >= 0 && x < SIDE && y < SIDE) loot[y * SIDE + x] = 1; }
+    const mates = s.players.filter(o => o !== p && o.team === team && !o.gone && Math.abs(o.x - p.x) < REACH + 4 && Math.abs(o.y - p.y) < REACH + 4), wary = cfg.smartUse && s.traps.length > 0;
+    let best = -1, bestScore = -Infinity, n = 1;
+    from[start] = -1; dist[start] = 0; sum[start] = 0; queue[0] = start;
+    for (let h = 0; h < n; h++) {
+      const c = queue[h], d = dist[c];
       if (d > 0) {
-        let score = sum.get(c) / (d + 2) + gain(s, p.team, cx, cy, cfg.steal) * 0.25 + b.rand() * cfg.noise * 0.25;
-        const it = !p.item && s.items.find(i => Math.floor(i.x) === cx && Math.floor(i.y) === cy);
-        if (it) score += 7 / (d + 1.5);
+        let g = 0;      /* 走到這裡時，周圍可搶的面積 */
+        for (let k = 0; k < 9; k++) { const v = look(c + ROUND[k]); if (v === WALL) continue; const w = k === 4 ? 1.6 : 0.4; if (v === Rules.EMPTY) g += w; else if (v !== team) g += w * steal; }
+        let score = sum[c] / (d + 2) + g * 0.25 + b.rand() * cfg.noise * 0.25;
+        if (loot[c]) score += 7 / (d + 1.5);
         /* 隊友附近的地讓給隊友 */
-        for (const o of s.players) if (o !== p && o.team === p.team && !o.gone && Math.hypot(o.x - cx, o.y - cy) < 2.5) score -= cfg.smartUse ? 0.8 : 0.3;
+        for (const o of mates) { const x = o.x - ox - c % SIDE, y = o.y - oy - Math.floor(c / SIDE); if (x * x + y * y < 6.25) score -= cfg.smartUse ? 0.8 : 0.3; }
         if (score > bestScore) { bestScore = score; best = c; }
       }
       if (d >= cfg.sight) continue;
-      for (const [dx, dy] of DIRS) {
-        const nx = cx + dx, ny = cy + dy, n = Rules.keyOf(nx, ny);
-        if (solid(s, nx, ny) || from.has(n) || (cfg.smartUse && trapped(s, p.team, nx + 0.5, ny + 0.5))) continue;
-        from.set(n, c); dist.set(n, d + 1);
-        const v = mark(s, nx, ny);
-        sum.set(n, sum.get(c) + (v === p.team ? 0 : v === Rules.EMPTY ? 1 : cfg.steal));
-        q.push(n);
+      for (let k = 0; k < 4; k++) {
+        const i = c + STEP[k];
+        if (from[i] !== -2) continue;
+        const v = look(i);
+        if (v === WALL || (wary && trapped(s, team, ox + i % SIDE + 0.5, oy + Math.floor(i / SIDE) + 0.5))) continue;
+        from[i] = c; dist[i] = d + 1; sum[i] = sum[c] + (v === team ? 0 : v === Rules.EMPTY ? 1 : steal); queue[n++] = i;
       }
     }
     const path = [];
-    for (let c = best; c >= 0 && c !== start; c = from.get(c)) path.unshift(c);
-    b.path = path;
+    for (let c = best; c >= 0 && c !== start; c = from[c]) path.push(Rules.keyOf(ox + c % SIDE, oy + Math.floor(c / SIDE)));
+    b.path = path.reverse();
   }
 
   function wantUse(b, s, p, dt) {
