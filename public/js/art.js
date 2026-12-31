@@ -9,7 +9,10 @@
     { main: '#9166d9', flag: '#ab8aea', light: '#bd9bf3', dark: '#6440a6', deep: '#472a80' },
     { main: '#eebd2a', flag: '#eebd2a', light: '#ffdf77', dark: '#ae8110', deep: '#755200' }
   ];
-  const LOOKS = ['bean', 'horn', 'antenna', 'spike', 'ears', 'leaf', 'cyclops', 'tuft'];
+  const LOOKS = ['bean', 'horn', 'antenna', 'spike', 'ears', 'leaf', 'cyclops', 'tuft',
+    'cat', 'frog', 'panda', 'pig', 'penguin', 'unicorn', 'robot', 'mushroom'];
+  /* 臉和基本款不同的角色 */
+  const FACES = ['cyclops', 'cat', 'frog', 'panda', 'pig', 'penguin', 'robot', 'mushroom'];
   const CREAM = '#fff3dc', INK = '#3a2636';
 
   function ell(c, x, y, rx, ry, fill, rot) { c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
@@ -38,6 +41,25 @@
     }
     if (look === 'tuft') for (let i = -1; i <= 1; i++) ell(c, i * W * 0.26, -H * (1.04 - Math.abs(i) * 0.03), W * 0.17, H * 0.17, col.dark, i * 0.4);
 
+    if (look === 'cat') for (const d of [-1, 1]) {
+      c.save(); c.scale(d, 1);
+      for (const [k, fill] of [[1, col.dark], [0.55, '#ffb9b4']]) { c.save(); c.translate(W * 0.6, -H * 0.8); c.scale(k, k); c.beginPath(); c.moveTo(-W * 0.36, 0); c.quadraticCurveTo(W * 0.02, -H * 0.36, W * 0.18, -H * 0.46); c.quadraticCurveTo(W * 0.4, -H * 0.2, W * 0.36, H * 0.12); c.closePath(); c.fillStyle = fill; c.fill(); c.restore(); }
+      c.restore();
+    }
+    if (look === 'frog') for (const d of [-1, 1]) ell(c, d * W * 0.48, -H * 0.94, W * 0.34, W * 0.34, col.main);
+    if (look === 'panda') for (const d of [-1, 1]) { ell(c, d * W * 0.66, -H * 0.95, W * 0.29, W * 0.29, INK); ell(c, d * W * 0.64, -H * 0.93, W * 0.14, W * 0.14, '#75566f'); }
+    if (look === 'pig') for (const d of [-1, 1]) { c.save(); c.translate(d * W * 0.6, -H * 0.9); c.rotate(d * 0.5); c.beginPath(); c.moveTo(-W * 0.26, H * 0.06); c.quadraticCurveTo(-W * 0.2, -H * 0.28, 0, -H * 0.26); c.quadraticCurveTo(W * 0.2, -H * 0.28, W * 0.26, H * 0.06); c.fillStyle = col.dark; c.fill(); ell(c, 0, -H * 0.06, W * 0.13, H * 0.1, '#ffb9b4'); c.restore(); }
+    if (look === 'penguin') { for (const d of [-1, 1]) ell(c, d * W * 1.02, -H * 0.36, W * 0.2, H * 0.24, col.dark, -d * 0.35); for (const d of [-1, 0, 1]) ell(c, d * W * 0.1, -H * 1.04, W * 0.07, H * 0.1, col.dark, d * 0.5); }
+    if (look === 'unicorn') {
+      for (const d of [-1, 1]) ell(c, d * W * 0.62, -H * 0.98, W * 0.14, H * 0.16, col.dark, d * 0.4);
+      c.beginPath(); c.moveTo(-W * 0.2, -H * 0.94); c.lineTo(W * 0.05, -H * 1.34); c.lineTo(W * 0.24, -H * 0.94); c.closePath(); c.fillStyle = '#ffd34d'; c.fill();
+      c.strokeStyle = '#c98a12'; c.lineWidth = s * 0.022; c.beginPath(); c.moveTo(-W * 0.11, -H * 1.09); c.lineTo(W * 0.17, -H * 1.04); c.moveTo(-W * 0.04, -H * 1.23); c.lineTo(W * 0.12, -H * 1.19); c.stroke();
+    }
+    if (look === 'robot') {
+      c.strokeStyle = '#8b8496'; c.lineWidth = s * 0.05; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -H * 0.95); c.lineTo(0, -H * 1.2); c.stroke(); ell(c, 0, -H * 1.25, W * 0.15, W * 0.15, '#ff6b6b'); ell(c, -W * 0.05, -H * 1.28, W * 0.05, W * 0.05, '#ffd9d3');
+      c.fillStyle = '#8b8496'; for (const d of [-1, 1]) { c.beginPath(); c.roundRect(d * W * 1.06 - W * 0.15, -H * 0.64, W * 0.3, H * 0.28, W * 0.08); c.fill(); }
+    }
+
     /* 身體：不對稱一點才像手捏的 */
     c.beginPath();
     c.moveTo(-W, -H * 0.28);
@@ -48,6 +70,12 @@
     g.addColorStop(0, col.light); g.addColorStop(0.55, col.main); g.addColorStop(1, col.dark);
     c.fillStyle = g; c.fill();
     ell(c, -W * 0.45, -H * 0.8, W * 0.17, H * 0.06, 'rgba(255,255,255,.5)', -0.6);
+    /* 身體前面的配件 */
+    if (look === 'unicorn') [['#ff8fb5', -0.3, -0.98, 0.24], ['#ffd34d', -0.62, -0.86, 0.2], ['#7fd3f0', -0.88, -0.66, 0.18]].forEach(([k, x, y, r]) => ell(c, x * W, y * H, r * W, r * W, k));
+    if (look === 'mushroom') {
+      c.beginPath(); c.moveTo(-W * 1.24, -H * 0.74); c.bezierCurveTo(-W * 1.2, -H * 1.42, W * 1.2, -H * 1.42, W * 1.24, -H * 0.74); c.quadraticCurveTo(0, -H * 0.98, -W * 1.24, -H * 0.74); c.fillStyle = col.dark; c.fill();
+      ell(c, -W * 0.1, -H * 1.1, W * 0.25, H * 0.09, CREAM); ell(c, -W * 0.8, -H * 0.93, W * 0.17, H * 0.075, CREAM, -0.5); ell(c, W * 0.66, -H * 0.99, W * 0.2, H * 0.08, CREAM, 0.4);
+    }
     /* 指痕 */
     c.strokeStyle = 'rgba(58,38,54,.13)'; c.lineWidth = Math.max(1, s * 0.018);
     c.beginPath(); c.arc(W * 0.6, -H * 0.3, W * 0.2, -0.6, 1.2); c.stroke();
@@ -55,15 +83,22 @@
 
   /** 肚子、眼睛與嘴巴 */
   function face(c, s, W, H, fx, look, o) {
-    ell(c, fx * W * 0.12, -H * 0.2, W * 0.55, H * 0.17, 'rgba(255,243,220,.32)');
+    if (look !== 'penguin') ell(c, fx * W * 0.12, -H * 0.2, W * 0.55, H * 0.17, 'rgba(255,243,220,.32)');
     /* 臉 */
-    const ex = fx * W * 0.24, ey = -H * 0.6, up = (o.fy || 0) < -0.7;
+    const ex = fx * W * 0.24, ey = -H * (look === 'frog' ? 0.94 : look === 'mushroom' ? 0.54 : 0.6), up = (o.fy || 0) < -0.7;
+    /* 會跟著朝向移動的臉部底色 */
+    if (!up) {
+      if (look === 'panda') for (const d of [-1, 1]) ell(c, ex + d * W * 0.34, ey + H * 0.02, W * 0.3, H * 0.17, INK, d * 0.5);
+      if (look === 'penguin') { for (const d of [-1, 1]) ell(c, ex + d * W * 0.3, -H * 0.6, W * 0.4, H * 0.24, CREAM); ell(c, ex * 0.7, -H * 0.3, W * 0.66, H * 0.3, CREAM); }
+      if (look === 'robot') { c.beginPath(); c.roundRect(ex - W * 0.68, -H * 0.8, W * 1.36, H * 0.5, W * 0.2); c.fillStyle = INK; c.fill(); }
+    }
     if (o.stun) {
-      c.strokeStyle = INK; c.lineWidth = s * 0.035; c.lineCap = 'round';
+      c.strokeStyle = look === 'robot' ? '#7ff0e0' : look === 'panda' ? CREAM : INK; c.lineWidth = s * 0.035; c.lineCap = 'round';
       for (const d of [-1, 1]) for (const k of [-1, 1]) { c.beginPath(); c.moveTo(ex + d * W * 0.32 - W * 0.12, ey - k * W * 0.12); c.lineTo(ex + d * W * 0.32 + W * 0.12, ey + k * W * 0.12); c.stroke(); }
     } else if (!up) {
-      const eyes = look === 'cyclops' ? [[0, W * 0.34]] : [[-W * 0.31, W * 0.2], [W * 0.31, W * 0.2]];
+      const eyes = look === 'cyclops' ? [[0, W * 0.34]] : look === 'frog' ? [[-W * 0.48, W * 0.23], [W * 0.48, W * 0.23]] : [[-W * 0.31, W * 0.2], [W * 0.31, W * 0.2]];
       for (const [dx, r] of eyes) {
+        if (look === 'robot') { c.fillStyle = '#7ff0e0'; c.beginPath(); c.roundRect(ex + dx + fx * W * 0.06 - r * 0.62, ey - (o.blink ? r * 0.12 : r * 0.75), r * 1.24, o.blink ? r * 0.24 : r * 1.4, r * 0.4); c.fill(); continue; }
         if (o.blink) { ell(c, ex + dx, ey, r, r * 0.16, INK); continue; }
         ell(c, ex + dx, ey, r, r * 1.12, '#fffaf0');
         ell(c, ex + dx + fx * r * 0.35, ey + r * 0.12, r * 0.56, r * 0.62, INK);
@@ -71,8 +106,14 @@
       }
     }
     if (!up) {
-      c.strokeStyle = INK; c.lineWidth = s * 0.03; c.lineCap = 'round'; c.beginPath();
-      if (o.stun) c.arc(ex, -H * 0.27, W * 0.13, Math.PI * 1.1, Math.PI * 1.9); else c.arc(ex, -H * 0.42, W * (o.happy ? 0.24 : 0.17), 0.25, Math.PI - 0.25);
+      const my = look === 'pig' ? -H * 0.32 : look === 'frog' ? -H * 0.6 : -H * 0.42;
+      if (look === 'cat') { ell(c, ex, -H * 0.43, W * 0.09, H * 0.035, '#ff8f8a'); c.strokeStyle = 'rgba(58,38,54,.55)'; c.lineWidth = s * 0.018; c.beginPath(); for (const d of [-1, 1]) for (const k of [-1, 1]) { c.moveTo(ex + d * W * 0.46, -H * 0.4 + k * H * 0.02); c.lineTo(ex + d * W * 0.86, -H * 0.4 + k * H * 0.055); } c.stroke(); }
+      if (look === 'pig') { ell(c, ex * 1.2, -H * 0.42, W * 0.27, H * 0.105, '#ffb9b4'); for (const d of [-1, 1]) ell(c, ex * 1.2 + d * W * 0.1, -H * 0.42, W * 0.05, H * 0.04, '#a8485a'); }
+      if (look === 'panda') ell(c, ex, -H * 0.4, W * 0.09, H * 0.04, INK);
+      if (look === 'penguin') { c.beginPath(); c.moveTo(ex - W * 0.2, -H * 0.48); c.quadraticCurveTo(ex, -H * 0.56, ex + W * 0.2, -H * 0.48); c.quadraticCurveTo(ex, -H * 0.28, ex - W * 0.2, -H * 0.48); c.fillStyle = '#ff9f2e'; c.fill(); return; }
+      c.strokeStyle = look === 'robot' ? '#7ff0e0' : INK; c.lineWidth = s * 0.03; c.lineCap = 'round'; c.beginPath();
+      if (look === 'cat' && !o.stun) { for (const d of [-1, 1]) { c.moveTo(ex, -H * 0.37); c.arc(ex + d * W * 0.1, -H * 0.37, W * 0.1, d > 0 ? Math.PI : 0, d > 0 ? 0.3 : Math.PI - 0.3, d > 0); } c.stroke(); return; }
+      if (o.stun) c.arc(ex, my + H * 0.15, W * 0.13, Math.PI * 1.1, Math.PI * 1.9); else c.arc(ex, my, W * (look === 'frog' ? 0.42 : o.happy ? 0.24 : 0.17), 0.25, Math.PI - 0.25);
       c.stroke();
     }
   }
@@ -104,7 +145,7 @@
       /* 身體與臉用存好的小圖，走路的擠壓用縮放表現；臉依左右朝向分 9 種 */
       const q = Math.round(fx * 4) / 4, up = (o.fy || 0) < -0.7, blink = !up && blinking(look, o.t), h0 = s * 0.8, k = look + team + '|' + s;
       o.keep('b' + k, c, s * 1.16, s * 1.24, s * 0.58, s * 1.12, 1 / sq, sq, g => torso(g, s, w, h0, look, col));
-      o.keep((look === 'cyclops' ? 'c' : 'e') + (up ? 'u' : blink ? 'k' : 'o') + q + '|' + s, c, s * 0.96, s * 0.72, s * 0.48, s * 0.7, 1 / sq, sq, g => face(g, s, w, h0, q, look, { fy: o.fy, blink }));
+      o.keep((FACES.includes(look) ? look : 'e') + (up ? 'u' : blink ? 'k' : 'o') + q + '|' + s, c, s * 0.96, s * 1.02, s * 0.48, s, 1 / sq, sq, g => face(g, s, w, h0, q, look, { fy: o.fy, blink }));
     } else {
       torso(c, s, W, H, look, col);
       face(c, s, W, H, fx, look, { fy: o.fy, blink: blinking(look, o.t), stun: o.stun, happy: o.happy });

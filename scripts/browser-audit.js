@@ -43,7 +43,7 @@ function inspect() {
 async function screens(b, url, w, h, touch, lang) {
   const tag = w + 'x' + h + '-' + lang, p = await b.page({ w, h, touch }), look = async n => { await sleep(180); for (const x of await p.eval(inspect)) bad.push(tag + ' ' + n + '：' + x); if (lang === 'zh-Hant' || w < 400 || n === 'room') await p.shot(path.join(OUT, n + '-' + tag + '.png')); };
   await p.init('window.PT_FAST=1.8;');
-  await p.goto(url + '/?lang=' + lang); await look('home');
+  await p.goto(url + '/?lang=' + lang); await look('home'); await p.tap('home.look'); await look('looks'); await p.press('Escape');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
   await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.teams="+(w<500?'[1,2,3,4]':'[4,4,4,4]')+";Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
   await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').offsetParent&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid', 'ball']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }

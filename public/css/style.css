@@ -243,7 +243,7 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
 .solo .foot .btn { min-height: 56px; }
 /* 橫向：左邊隊伍、右邊其他設定，一眼看完 */
 @media (min-width: 740px) and (orientation: landscape) {
-  .solo .form { max-width: 920px; grid-template-columns: 1fr 1fr; gap: 14px 30px; align-content: start; } .solo .teams { grid-column: 1; grid-row: 1 / span 4; }
+  .solo .form { max-width: 920px; grid-template-columns: 1fr 1fr; gap: 14px 30px; align-content: start; } .solo .teams { grid-column: 1; grid-row: 1 / span 5; }
 }
 /* 直向：首頁卡片往下放，讓上方的場景露出來 */
 @media (orientation: portrait) and (min-height: 640px) { .home { place-items: end center; } .home-in { margin-bottom: calc(max(26px, 9vh) + var(--sb)); } }
@@ -280,3 +280,11 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
 /* 計分條與名牌的更新只影響自己，不牽動整頁排版 */
 .score, .ranks, .rk { contain: layout style; }
 @media (max-width: 400px) { .big .res-list em { display: none; } }      /* 第 1 名就是塗最多，窄螢幕不重複標示 */
+/* 選角色 */
+.look-tip { margin: 0 0 10px; color: var(--soft); font-size: 15px; }
+.look.t1[aria-checked=true] { background: var(--t-l); } .look.t2[aria-checked=true] { background: var(--v-l); }
+.hero-in { display: flex; align-items: center; gap: 12px; } .hero-in b { flex: 1; min-width: 0; font-size: 19px; } .hero-pic { flex: none; width: 68px; height: 68px; border-radius: 50%; background: var(--o-l); display: grid; place-items: center; }
+@media (min-width: 700px) and (max-height: 560px) { .looks { grid-template-columns: repeat(8, 1fr); gap: 4px; } }
+@media (min-height: 561px) { .home-sub .btn { flex-basis: calc(50% - 5px); } }
+/* 英文暱稱太長時縮成省略號，不從字中間斷開 */
+.seat-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

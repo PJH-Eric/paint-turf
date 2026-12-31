@@ -16,24 +16,29 @@
   App.bar = (key, back, title) => h('header.bar', {}, U.iconBtn('back', 'back', back), h('h1', {}, title || h('span', { t: key })));
   App.name = () => { if (!Store.profile.name) { Store.profile.name = Array.from(root.I18N.randomName()).slice(0, 10).join(''); Store.save('profile'); } return Store.profile.name; };
   App.lookButton = after => {
-    const face = h('span.lk'), b = h('button.look-btn', { type: 'button', ta: 'home.look', on: U.click(() => pickLook(() => { paint(); if (after) after(); })) }, face);
+    const face = h('span.lk'), b = h('button.look-btn', { type: 'button', ta: 'home.look', on: U.click(() => App.pickLook(() => { paint(); if (after) after(); })) }, face);
     const paint = () => face.replaceChildren(Art.face(Store.profile.look, 0, 52)); paint();
     return b;
   };
-  function pickLook(done) {
-    const box = h('div.looks', { role: 'radiogroup', ta: 'look.title' }, Art.LOOKS.map(l => h('button.look', { type: 'button', role: 'radio', 'aria-checked': l === Store.profile.look, on: U.click(() => { Store.profile.look = l; Store.save('profile'); d.close(); done(); }) }, Art.face(l, 0, 72), h('span', { t: 'look.' + l }))));
-    const d = U.dialog('look.title', box);
-  }
+  /** 選角色；team 是顯示的隊色 */
+  App.pickLook = (done, team) => {
+    team = team || 0;
+    const box = h('div.looks', { role: 'radiogroup', ta: 'look.title' }, Art.LOOKS.map(l => h('button.look.t' + team, { type: 'button', role: 'radio', 'aria-checked': String(l === Store.profile.look), on: U.click(() => { Store.profile.look = l; Store.save('profile'); d.close(); done(); }) }, Art.face(l, team, 72, { happy: true }), h('span', { t: 'look.' + l }))));
+    const d = U.dialog('look.title', h('div', {}, h('p.look-tip', { t: 'look.tip' }), box));
+  };
 
   /* ---------- 首頁 ---------- */
   App.home = () => App.show('home', () => {
     App.setOnline(false);
     const hero = h('canvas.hero', { 'aria-hidden': 'true' });
     const lobbyUrl = hubUrl();
+    /* 標題上的小隊：橘色那隻就是自己 */
+    const crew = h('div.crew', { 'aria-hidden': 'true' }), others = ['frog', 'penguin', 'robot'];
+    const team = () => crew.replaceChildren(...[2, 0, 1, 3].map(t => Art.face(t ? others[t - 1] === Store.profile.look ? 'cat' : others[t - 1] : Store.profile.look, t, 58))); team();
     const el = h('div.page.home', {}, hero,
-      h('div.home-in', {}, h('div.crew', { 'aria-hidden': 'true' }, [2, 0, 1, 3].map(t => Art.face(Art.LOOKS[t * 2], t, 58))), h('h1.logo', { t: 'title' }), h('p.tag', { t: 'tagline' }),
+      h('div.home-in', {}, crew, h('h1.logo', { t: 'title' }), h('p.tag', { t: 'tagline' }),
         h('div.home-main', {}, U.btn('home.solo', solo, 'main.big'), U.btn('home.online', () => root.Online.enter(), 'big.alt')),
-        h('div.home-sub', {}, U.btn('home.how', how, 'ghost'), U.btn('home.rec', records, 'ghost'), lobbyUrl ? h('a.btn.ghost', { href: lobbyUrl, t: 'home.lobby' }) : null)));
+        h('div.home-sub', {}, U.btn('home.look', () => App.pickLook(team), 'ghost'), U.btn('home.how', how, 'ghost'), U.btn('home.rec', records, 'ghost'), lobbyUrl ? h('a.btn.ghost', { href: lobbyUrl, t: 'home.lobby' }) : null)));
     requestAnimationFrame(() => paintHero(hero));
     return el;
   });
@@ -75,10 +80,16 @@
     paint();
     return h('div.field.teams', {}, h('div.field-l', {}, h('span', { t: 'solo.size' }), sum), h('div.tps', {}, rows.map(r => r.el)));
   }
+  /** 目前的角色與更換按鈕 */
+  function hero(after) {
+    const pic = h('span.hero-pic'), name = h('b'), paint = () => { pic.replaceChildren(Art.face(Store.profile.look, 0, 60, { happy: true })); U.setText(name, 'look.' + Store.profile.look); }; paint();
+    return h('div.field.hero-row', {}, h('div.field-l', {}, h('span', { t: 'look.mine' })), h('div.hero-in', {}, pic, name, U.btn('home.look', () => App.pickLook(() => { paint(); after(); }), '')));
+  }
   function solo() {
     const s = Store.solo, save = (k, v) => { s[k] = v; Store.save('solo'); };
     App.show('solo', () => h('div.page.solo', {}, App.bar('solo.title', App.home),
       h('div.form', {},
+        hero(() => { const old = document.querySelector('.tp.t0 canvas'); if (old) old.replaceWith(Art.face(Store.profile.look, 0, 40)); }),
         teamPick(Game.teamSizes(s.teams), v => save('teams', v)),
         U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => save('level', v)),
         U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), s.map, v => save('map', v)),

@@ -102,6 +102,9 @@ test('聊天：限速、消毒、對局中觀戰頻道分開；大廳聊天私�
 test('在線人數、房間上限、名稱清理', () => {
   const r = duo(); r.in('c'); assert.equal(r.last('c', 'online').n, 3); r.hub.disconnect('b'); assert.equal(r.last('c', 'online').n, 2);
   r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 16, '座位數固定'); assert.equal(q.settings.time, 120); assert.equal(q.settings.items, false);
-  for (let i = 0; i < 6; i++) r.say('a', 'addai'); assert.equal(new Set(r.room('a').seats.filter(s => s.kind !== 'empty').map(s => s.look)).size, 8);
+  assert.deepEqual(require('../lib/rooms.js').LOOKS, [...require('fs').readFileSync(require('path').join(__dirname, '../public/js/art.js'), 'utf8').match(/const LOOKS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), '前後端的角色清單要一致');
+  for (let i = 0; i < 6; i++) r.say('a', 'addai');
+  for (const k of ['a', 'b']) r.say(k, 'profile', { name: k, look: 'cat' });
+  const now = r.room('a').seats, of = kind => now.filter(s => s.kind === kind).map(s => s.look); assert.deepEqual(of('human'), ['cat', 'cat'], '玩家可以選同一隻'); assert.equal(new Set(of('ai')).size, 6, '電腦不重複');
   assert.equal(cleanName('<b>壞"人</b>'), 'b壞人/b'); assert.equal(cleanName('一二三四五六七八九十十一'), '一二三四五六七八九十');
 });

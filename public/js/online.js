@@ -143,6 +143,7 @@
       const tag = (key, fn, cls, id) => U.btn(key, fn, 'mini' + (cls ? '.' + cls : ''), { 'data-f': id + i });
       /* 每個人都能換自己的隊，房主還能幫電腦換 */
       if (mine || (host && s.kind === 'ai')) acts.push(tag('room.swap', () => Net.send({ type: 'team', seat: mine ? undefined : i }), '', 'sw'));
+      if (mine && !room.playing) acts.push(tag('room.look', () => App.pickLook(() => Net.send(Object.assign({ type: 'profile' }, prof())), s.team), '', 'lk'));
       if (host && s.kind === 'ai') acts.push(tag('lv.' + s.level, () => Net.send({ type: 'ailevel', seat: i }), '', 'lv')); if (host && s.kind === 'ai') out = cross('room.remove', () => Net.send({ type: 'removeai', seat: i }), 'rm');
       if (host && s.kind === 'human' && !mine) out = cross('room.kick', () => U.confirm('room.kick', 'room.kickq', 'room.kick', () => Net.send({ type: 'kick', pid: s.pid }), { name: s.name }), 'kk');
       const state = s.kind === 'ai' ? 'pl.ai' : !s.on ? 'pl.dc' : i === room.host ? 'pl.host' : s.ready ? 'pl.ready' : 'pl.wait';
