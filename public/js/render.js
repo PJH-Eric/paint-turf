@@ -6,7 +6,7 @@
   const R = root.Rules, Art = root.Art, Scene = root.Scene;
   const FLAT = 0.8;             /* 地板前後方向壓扁的比例，造成斜俯視感 */
   const PX = 40;                /* 顏料圖層每單位的像素數 */
-  const VIEW_TILES = 230;       /* 各種螢幕看到的面積大致相同，手機不吃虧 */
+  const VIEW_TILES = 330;       /* 各種螢幕看到的面積大致相同，手機不吃虧；230→330 鏡頭預設拉遠約17% */
 
   function noise(x, y) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
@@ -283,14 +283,14 @@
 
     /** 畫面外最近的兩位對手與最近的道具，用邊緣箭頭指出方向與距離 */
     function edges(view, f) {
-      const top = Math.max(o.top, Math.min(118, H * 0.2)), bottom = H > 560 ? 150 : 40, side = 34;
+      const top = Math.max(o.top, Math.min(118, H * 0.2)), bottom = H > 560 ? 150 : 40, side = 42;
       const out = [];
       const add = (x, y, draw) => { const X = sx(x), Y = sy(y); if (X < o.left || Y < 0 || X > W || Y > H) out.push({ X, Y, dist: Math.hypot(x - f.rx, y - f.ry), draw }); };
       for (const p of view.players) if (!p.gone && p.team !== f.team) add(p.rx, p.ry, (x, y) => stick('m' + p.look + p.team, x, y, 44, 48, 22, 32, g => Art.monster(g, 0, 13, 26, p.look, p.team, { t: 1 })));
       out.sort((a, b) => a.dist - b.dist); out.length = Math.min(out.length, 2);
       const it = view.items.slice().sort((a, b) => Math.hypot(a.x - f.rx, a.y - f.ry) - Math.hypot(b.x - f.rx, b.y - f.ry))[0];
       if (it && !f.item) add(it.x, it.y, (x, y) => drawItem(it.k, x, y, 24));
-      const cx = (W + o.left) / 2, cy = (top + H - bottom) / 2, hw = (W - o.left) / 2 - side, hh = (H - top - bottom) / 2 - side / 2;
+      const cx = (W + o.left) / 2, cy = (top + H - bottom) / 2, hw = (W - o.left) / 2 - side, hh = (H - top - bottom) / 2 - 38;
       const used = [];
       for (const e of out) {
         const dx = e.X - cx, dy = e.Y - cy, m = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
