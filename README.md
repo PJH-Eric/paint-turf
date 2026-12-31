@@ -22,7 +22,7 @@
 
 ## 測試
 
-    node --test                        # 規則、電腦強度、房間、連線、紀錄、翻譯
+    npm test                           # 規則、電腦強度、房間、連線、紀錄、翻譯、GA4 與 SEO
     node scripts/browser-audit.js      # 用系統的 Chrome／Edge 巡檢所有畫面，截圖在 shots/
     node scripts/failover-check.js     # 備援切換實測（要先開 wrangler dev，見下方）
 
@@ -56,6 +56,6 @@
 - 邀請連結帶 `backend=`，受邀的人會連到房主所在的那一台。
 - 兩台的房間、大廳聊天與在線人數是分開的。Render 剛從休眠醒來超過 25 秒時，先到的人可能被分到備援。
 
-分享圖、`canonical` 與 `sitemap.xml` 寫的是 `https://pjh-eric.github.io/paint-turf/`，換網址時一併修改 `public/index.html`、`sitemap.xml`、`robots.txt`。
+GA4 與 SEO：部署時 `scripts/inject-seo.js` 依 `seo.config.json` 寫入搜尋與分享資訊；統計只在正式網址載入，不送暱稱、房號或邀請碼。`inject-seo.js`、`analytics.js`、`tests/seo.js`、`tests/analytics.js` 是全系列共用檔，請從 `game-lobby/scripts/seo` 同步，不要單獨修改。
 
 房間只存在伺服器記憶體，重新部署或免費方案休眠時會消失。每一邊都只開一個實例。

@@ -40,11 +40,11 @@
     });
     Net.on('rooms', m => { list = m.rooms; if (App.screen === 'lobby') paintLobby(); });
     Net.on('online', m => { online = m.n; if (App.screen === 'lobby') paintLobby(); });
-    Net.on('joined', m => { invite = null; clearUrl(); chatMsgs = []; unread = 0; if (m.note) U.toast('note.' + m.note); });
-    Net.on('joinFailed', m => { if (invite) invite.state = m.code; U.toast('fail.' + m.code); if (App.screen === 'lobby') paintLobby(); });
+    Net.on('joined', m => { if (asked) root.GameAnalytics.roomAccepted(asked.type === 'create' || m.note === 'opened' ? 'create' : 'join', null, asked.token ? 'invite_link' : 'lobby'); asked = null; invite = null; clearUrl(); chatMsgs = []; unread = 0; if (m.note) U.toast('note.' + m.note); });
+    Net.on('joinFailed', m => { asked = null; if (invite) invite.state = m.code; U.toast('fail.' + m.code); if (App.screen === 'lobby') paintLobby(); });
     Net.on('inviteInfo', m => { if (!invite) return; Object.assign(invite, m, { state: m.ok ? 'ok' : m.code }); if (App.screen === 'lobby') paintLobby(); });
     Net.on('room', m => { room = m.room; if (App.screen === 'lobby' || (App.screen === 'game' && !sess)) showRoom(); else if (App.screen === 'room') paintRoom(); });
-    Net.on('left', m => { room = null; sess = null; U.closeAll(); App.show('lobby', lobby); if (m.why !== 'leave') U.toast('left.' + m.why); });
+    Net.on('left', m => { root.GameAnalytics.roomLeft(); room = null; sess = null; U.closeAll(); App.show('lobby', lobby); if (m.why !== 'leave') U.toast('left.' + m.why); });
     Net.on('err', m => U.toast('err.' + m.code));
     Net.on('idle', m => U.toast('idle', { n: m.sec }));
     Net.on('chatlog', m => { chatMsgs = m.msgs.slice(); paintChat(); });
@@ -73,7 +73,8 @@
     if (n !== Store.profile.name) { Store.profile.name = n; Store.save('profile'); }
     Net.profile(prof()); return true;
   }
-  const act = m => { if (!saveName()) return; if (!Net.send(Object.assign({}, m, prof(), { roomName: T('room.of', { name: Store.profile.name }) }))) U.toast('err.offline'); };
+  let asked = null;                      /* 最近一次送出的進房動作，只用來分辨統計事件 */
+  const act = m => { if (!saveName()) return; asked = m; if (!Net.send(Object.assign({}, m, prof(), { roomName: T('room.of', { name: Store.profile.name }) }))) { asked = null; U.toast('err.offline'); } };
   const join = (id, as, token) => act({ type: 'join', room: id, as, token });
 
   function lobby() {
@@ -198,6 +199,7 @@
       send(i) { const t = performance.now(), k = i.x + ',' + i.y; if (i.use || (k !== last && t - at > 45)) { last = k; at = t; Net.send({ type: 'input', x: i.x, y: i.y, use: !!i.use }); } },
       update(dt) { s.age = Math.min(0.3, s.age + dt); const e = s.ev; s.ev = []; return e; }
     };
+    root.GameAnalytics.start({ mode: 'online', players: view.players.length, variant: m.info.map, spectator: m.slot < 0 }, m.id);
     unread = 0;
     App.show('game', () => {
       ui = {}; const box = h('div.game-host'), chat = chatBox();

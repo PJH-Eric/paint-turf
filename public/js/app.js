@@ -73,6 +73,7 @@
     const s = Game.localSession(Object.assign({ name: App.name(), look: Store.profile.look }, Store.solo));
     App.show('game', () => { const box = h('div.game-host'); Game.mount(box, s, { again: play, home: App.home, leave: () => { if (Game.over) App.home(); else { Game.setPaused(true); const d = U.confirm('game.leave', 'pause.homeq', 'game.leave', App.home); watchClose(d); } } }); return box; });
     Game.firstCount();
+    root.GameAnalytics.start({ mode: 'ai', difficulty: Store.solo.level, players: Store.solo.size * 2, variant: Store.solo.map }, s.matchId);
   }
   function watchClose(d) { const c = d.close; const t = setInterval(() => { if (!d.el.isConnected) { clearInterval(t); if (Game.on && !Game.over) Game.setPaused(false); } }, 80); return c; }
 
@@ -116,11 +117,12 @@
     look.setAttribute('aria-label', open && ms ? T('net.ms', { n: ms }) : T('net.' + (open ? 'connecting' : root.Net.status)));
   };
 
+  function docText() { document.title = T('doc.title'); const d = document.querySelector('meta[name=description]'); if (d) d.content = T('doc.desc'); }
   function init() {
     look = h('span.lat', { role: 'img', hidden: true }, h('i'), h('i'), h('i'), h('i'), h('em'));
     document.getElementById('tools').append(look, U.langButton(), U.iconBtn('gear', 'settings', settings));
-    root.I18N.onChange(() => { U.relabel(); document.title = T('title'); App.badge(); Game.relabel(); root.Online.relabel(); if (App.screen === 'records') records(); if (App.screen === 'home') { const a = document.querySelector('a.btn[href]'); if (a) a.href = hubUrl(); } });
-    document.title = T('title');
+    root.I18N.onChange(() => { U.relabel(); docText(); App.badge(); Game.relabel(); root.Online.relabel(); if (App.screen === 'records') records(); if (App.screen === 'home') { const a = document.querySelector('a.btn[href]'); if (a) a.href = hubUrl(); } });
+    docText();
     root.Online.init(App); App.apply();
     const q = new URLSearchParams(location.search);
     let resume = false; try { resume = sessionStorage.getItem('paint-turf:in') === '1'; } catch (e) { /* 無痕 */ }

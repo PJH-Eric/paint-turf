@@ -275,6 +275,7 @@
     v.phase = 'over'; hud();
     const outcome = !me ? null : res.winner < 0 ? 'draw' : res.winner === me.team ? 'win' : 'lose';
     S.play(outcome === 'lose' ? 'lose' : 'win'); S.bgm(false);
+    if (me) root.GameAnalytics.end({ result: outcome }, s.matchId);
     let rec = null;
     if (me && !me.gone) rec = Store.record({ id: s.matchId, mode: s.kind, level: s.kind === 'solo' ? s.setup.level : null, map: res.map, time: res.timeLimit, outcome, area: area(me.painted), hits: me.hits, share: res.share[me.team], at: new Date().toISOString() });
     const g = G;

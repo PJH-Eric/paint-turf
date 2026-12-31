@@ -66,6 +66,8 @@
     document.documentElement.lang = lang;
   }
   function t(k, v) { const e = D[k]; if (!e) { if (root && root.console) console.error('缺少翻譯：' + k); return k; } return e[CODES.indexOf(lang)].replace(/\{(\w+)\}/g, (_, n) => (v && v[n] != null ? v[n] : '')); }
+  /** 由 locales.js 補上頁面標題等文字 */
+  function register(code, dict) { const i = CODES.indexOf(code); for (const k in dict) (D[k] = D[k] || [])[i] = dict[k]; }
   function set(l) { l = norm(l); if (!l) return; lang = l; document.documentElement.lang = l; try { localStorage.setItem('paint-turf:v1:lang', l); } catch (e) { /* 無痕 */ } subs.forEach(f => f(l)); }
   function randomName() { const i = CODES.indexOf(lang), p = a => a[i][Math.floor(Math.random() * a[i].length)]; return p(ADJ) + p(NOUN); }
   if (root) root.ServerOutageMessages = {
@@ -73,5 +75,5 @@
     'zh-Hans': ['在线暂时无法连接', '连不上在线服务器，请稍后再试。这段时间可以先玩单人模式。', '知道了'],
     en: ['Online play is unavailable', 'The online server cannot be reached. Please try again later. You can still play solo.', 'OK']
   };
-  return { t, set, norm, randomName, onChange(f) { subs.push(f); }, get lang() { return lang; }, D, CODES };
+  return { t, set, register, norm, randomName, onChange(f) { subs.push(f); }, get lang() { return lang; }, D, CODES };
 });

@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const { D, norm } = require('../public/js/i18n.js');
+const I18N = require('../public/js/i18n.js'), { D, norm } = I18N;
+require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/locales.js'), 'utf8'), { self: { I18N } });
 const dir = path.join(__dirname, '../public/js');
 const src = ['app', 'game', 'online', 'share', 'ui'].map(f => fs.readFileSync(path.join(dir, f + '.js'), 'utf8')).join('\n');
 

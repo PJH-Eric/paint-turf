@@ -22,10 +22,19 @@ function icon(n, blob) {
   c.restore();
   return cv.toDataURL('image/png');
 }
-function share(blob) {
-  const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 630;
+/** title 為 false 時是大廳封面：同題材、主體置中、沒有文字 */
+function share(title, blob) {
+  const cv = document.createElement('canvas'); cv.width = 1200; cv.height = title ? 630 : 675;
   const c = cv.getContext('2d'), T = Art.TEAM;
-  c.fillStyle = '#fff3dc'; c.fillRect(0, 0, 1200, 630);
+  c.fillStyle = '#fff3dc'; c.fillRect(0, 0, 1200, cv.height);
+  if (!title) {
+    [[170, 170, 230, 0, 1], [420, 560, 250, 0, 2.5], [830, 210, 250, 1, 4], [1060, 560, 240, 1, 5.5], [90, 600, 130, 1, 0.5], [1130, 70, 100, 0, 3]].forEach(([x, y, r, t, s]) => blob(c, x, y, r, T[t].light, s));
+    Art.monster(c, 330, 520, 330, 'ears', 0, { t: 0.5, fx: 0.7 });
+    Art.monster(c, 860, 540, 330, 'leaf', 1, { happy: true, t: 2, fx: -0.7 });
+    Art.monster(c, 600, 320, 200, 'antenna', 1, { t: 0.5, fx: -0.3 });
+    Art.monster(c, 600, 640, 210, 'cyclops', 0, { t: 0.5 });
+    return cv.toDataURL('image/webp', 0.92);
+  }
   [[110, 130, 170, 0, 1], [330, 470, 215, 0, 2.5], [480, 190, 150, 1, 4], [120, 520, 130, 1, 5.5], [1120, 570, 120, 1, 0.5], [1110, 60, 100, 0, 3]].forEach(([x, y, r, t, s]) => blob(c, x, y, r, T[t].light, s));
   Art.monster(c, 210, 470, 250, 'ears', 0, { t: 0.5, fx: 0.6 });
   Art.monster(c, 430, 540, 210, 'leaf', 1, { happy: true, t: 2, fx: -0.6 });
@@ -35,7 +44,7 @@ function share(blob) {
   c.lineJoin = 'round'; c.strokeStyle = '#fff3dc'; c.fillStyle = Art.INK;
   c.font = '900 92px ' + font; c.lineWidth = 18; c.strokeText('顏料搶地盤', 860, 275); c.fillText('顏料搶地盤', 860, 275);
   c.font = '700 36px ' + font; c.lineWidth = 12; c.strokeText('邊走邊塗色，比誰佔得多', 860, 385); c.fillText('邊走邊塗色，比誰佔得多', 860, 385);
-  return cv.toDataURL('image/png');
+  return cv.toDataURL('image/webp', 0.92);
 }
 /* ICO 容器：直接內嵌 PNG */
 function ico(list) {
@@ -56,7 +65,8 @@ function ico(list) {
     const icons = n => png(icon, n + ',' + blob);
     for (const [file, n] of [['favicon-96.png', 96], ['apple-touch-icon.png', 180], ['icon-192.png', 192], ['icon-512.png', 512]]) fs.writeFileSync(path.join(OUT, file), await icons(n));
     fs.writeFileSync(path.join(OUT, 'favicon.ico'), ico([[16, await icons(16)], [32, await icons(32)], [48, await icons(48)]]));
-    fs.writeFileSync(path.join(OUT, 'og-image.png'), await png(share, String(blob)));
+    fs.mkdirSync(path.join(OUT, 'assets', 'images'), { recursive: true });
+    for (const [file, title] of [['seo.webp', true], ['cover.webp', false]]) fs.writeFileSync(path.join(OUT, 'assets', 'images', file), await png(share, title + ',' + blob));
     console.log('圖示與分享圖已產生');
   } finally { await b.close(); site.close(); site.closeAllConnections(); }
 })().catch(e => { console.error(e); process.exit(1); });

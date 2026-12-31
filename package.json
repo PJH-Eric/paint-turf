@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "test": "node --test && node tests/analytics.js && node tests/seo.js",
     "audit": "node scripts/browser-audit.js"
   }
 }
