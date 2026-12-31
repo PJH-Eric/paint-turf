@@ -76,6 +76,21 @@
     const aiLook = (t, k) => Art.LOOKS[(t * 3 + k + 1) % Art.LOOKS.length];
     const ui = { seats: h('div.seats', { role: 'list' }), count: h('small') };
     const change = (t, d) => { sizes[t] += d; save('teams', sizes.slice()); paint(); };
+    /* 幫電腦換隊：總人數不變，換完至少還要兩隊有人（自己那隊永遠有自己） */
+    const canMove = (from, to) => to !== from && on() - (sizes[from] === 1 ? 1 : 0) + (sizes[to] ? 0 : 1) >= 2;
+    const move = (from, to) => { sizes[from]--; sizes[to]++; save('teams', sizes.slice()); paint(); };
+    /** 點電腦的卡片：換隊或移除（與線上房間相同的操作） */
+    function manageAi(t, look) {
+      const items = [0, 1, 2, 3].map(x => {
+        const b = h('button.team-b.t' + x, { type: 'button', role: 'radio', 'aria-checked': String(x === t), disabled: x !== t && !canMove(t, x), on: U.click(() => { if (canMove(t, x)) { move(t, x); d.close(); } }) }, h('span', { t: 'team.' + x }), h('i', { text: String(sizes[x]) }));
+        return b;
+      });
+      const foot = canLess(t) ? [U.btn('room.remove', () => { d.close(); change(t, -1); }, 'ghost')] : null;
+      const d = U.dialog('room.aiset', h('div.stack', {},
+        h('div.ai-pic.t' + t, {}, Art.face(look, t, 96, { happy: true })),
+        h('div.field', {}, h('div.field-l', { t: 'room.team' }), h('div.team-row', { role: 'radiogroup', ta: 'room.team' }, items))),
+      { cls: 'small', foot });
+    }
     function paint() {
       const n = total(), cards = [];
       /* 空位總數＝上限－現有人數，依序分配給已有人的隊伍、再給新隊伍，總格數不超過上限 */
@@ -85,9 +100,9 @@
         if (t === 0) cards.push(h('div.seat.t0.me', { role: 'listitem' }, h('div.seat-b', { title: App.name() }, h('span.seat-pic', {}, Art.face(Store.profile.look, 0, 96, { happy: true }), h('i.crown', { 'aria-hidden': 'true', html: Art.ICON.star })), h('b', { text: App.name() }), h('small', { t: 'pl.you' }))));
         const ai = t ? c : c - 1;
         for (let k = 0; k < ai; k++) {
-          const look = aiLook(t, k), fn = canLess(t) ? () => change(t, -1) : null;
-          const body = [h('span.seat-pic', {}, Art.face(look, t, 96), h('i.ai', { text: 'AI' }), fn ? h('i.more', { 'aria-hidden': 'true', html: Art.ICON.close }) : null), h('b', { t: 'look.' + look }), h('small', { t: 'lv.' + s.level })];
-          cards.push(h('div.seat.t' + t, { role: 'listitem' }, fn ? h('button.seat-b', { type: 'button', ta: 'solo.less', on: U.click(fn) }, body) : h('div.seat-b', {}, body)));
+          const look = aiLook(t, k);
+          const body = [h('span.seat-pic', {}, Art.face(look, t, 96), h('i.ai', { text: 'AI' }), h('i.more', { 'aria-hidden': 'true', html: Art.ICON.gear })), h('b', { t: 'look.' + look }), h('small', { t: 'lv.' + s.level })];
+          cards.push(h('div.seat.t' + t, { role: 'listitem' }, h('button.seat-b', { type: 'button', ta: 'room.aiset', on: U.click(() => manageAi(t, look)) }, body)));
         }
         for (let k = 0; k < empties[t]; k++) cards.push(h('div.seat.none.t' + t, { role: 'listitem' }, h('button.seat-b', { type: 'button', ta: 'solo.more', on: U.click(() => change(t, 1)) }, h('span', { html: Art.ICON.plus }))));
       });
@@ -98,7 +113,7 @@
       paint();
       return h('div.page.roompage.solo', {}, App.bar('solo.title', App.home),
         h('div.room-cols', {},
-          h('section.r-seats', {}, h('h2', {}, h('span', { t: 'solo.size' }), ui.count), ui.seats),
+          h('section.r-seats', {}, h('h2', {}, h('span', { t: 'solo.size' }), ui.count), h('p.hint', { t: 'solo.aitip' }), ui.seats),
           h('section.r-side', {},
             h('div.box', {}, hero(paint)),
             h('div.box', {},

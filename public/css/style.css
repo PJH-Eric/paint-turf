@@ -429,6 +429,7 @@ body[data-screen=home] .sc-track.h { display: none; }
 
 /* 房間排版：座位兩列等高（空位不再忽高忽低）、平板直向座位區限寬置中、手機橫向房間兩欄 */
 .seats { grid-auto-rows: 1fr; }
+.r-seats .hint { margin: 0 0 8px; font-size: 13.5px; }
 .seat.none .seat-b { min-height: 0; height: 100%; }
 @media (min-width: 700px) and (max-width: 820px) and (orientation: portrait) {
   .r-seats { max-width: 660px; width: 100%; margin-inline: auto; }
