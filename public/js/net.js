@@ -1,0 +1,56 @@
+/* ===== net.js — 連線層：只有進入線上模式才會 open()；斷線自動重連，離開即關閉並停止所有計時器 ===== */
+(function (root) {
+  'use strict';
+  const KEY = 'paint-turf:session';
+  let ws = null, want = false, status = 'idle', retry = 0, timer = 0, pinger = 0, heard = 0, rtt = 0, hello = {}, memKey = '';
+  const on_ = {}, watchers = [];
+
+  /* 存在 sessionStorage：重新整理可回到原席位，不同分頁是不同人 */
+  function key() {
+    let k = memKey; try { k = sessionStorage.getItem(KEY) || k; } catch (e) { /* 無痕 */ }
+    if (!k) { const a = new Uint8Array(18); crypto.getRandomValues(a); k = Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+    memKey = k; try { sessionStorage.setItem(KEY, k); } catch (e) { /* 無痕 */ }
+    return k;
+  }
+  function set(s) { if (status === s) return; status = s; if (root.ServerOutage) root.ServerOutage.state(s === 'idle' ? 'idle' : s); watchers.forEach(f => f(s)); }
+
+  function open(profile) {
+    if (profile) hello = profile;
+    if (want) return;
+    want = true; retry = 0; connect();
+  }
+  function connect() {
+    clearTimeout(timer);
+    if (!want || ws) return;
+    const cfg = root.Config;
+    if (cfg.status !== 'ok' || !cfg.serverUrl) { set('unset'); return; }
+    set(retry ? 'retrying' : 'connecting');
+    const u = new URL(cfg.serverUrl); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/\/+$/, '') + '/ws';
+    let me; try { me = ws = new WebSocket(u); } catch (e) { again(); return; }
+    /* 免費主機冷啟動可能要數十秒，給足時間再重試 */
+    const slow = setTimeout(() => { if (ws === me && me.readyState === 0) { ws = null; me.close(); again(); } }, 25000);
+    me.onopen = () => {
+      clearTimeout(slow);
+      if (ws !== me) { me.close(); return; }
+      retry = 0; heard = Date.now();
+      me.send(JSON.stringify(Object.assign({ type: 'hello', key: key() }, hello)));
+      const beat = () => { if (Date.now() - heard > 9000 && !document.hidden) { ws = null; clearInterval(pinger); me.close(); again(); return; } send({ type: 'ping', t: performance.now() }); };
+      clearInterval(pinger); pinger = setInterval(beat, 2000); beat();
+      set('open');
+    };
+    me.onmessage = e => {
+      if (ws !== me) return;
+      heard = Date.now();
+      let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (m.type === 'pong') { const r = performance.now() - m.t; if (r >= 0 && r < 9000) rtt = rtt ? rtt * 0.7 + r * 0.3 : r; }
+      if (m.type === 'replaced') { close(); }
+      (on_[m.type] || []).forEach(f => f(m));
+    };
+    me.onclose = () => { clearTimeout(slow); if (ws !== me) return; ws = null; clearInterval(pinger); again(); };
+  }
+  function again() { if (!want) { set('idle'); return; } retry++; rtt = 0; set('retrying'); clearTimeout(timer); timer = setTimeout(connect, Math.min(8000, 500 * Math.pow(1.6, retry))); }
+  function close() { want = false; clearTimeout(timer); clearInterval(pinger); rtt = 0; const w = ws; ws = null; if (w) try { w.close(); } catch (e) { /* 已關 */ } set('idle'); }
+  function send(m) { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
+
+  root.Net = { open, close, send, on(t, f) { (on_[t] = on_[t] || []).push(f); }, watch(f) { watchers.push(f); }, profile(p) { hello = p; }, get status() { return status; }, get rtt() { return rtt; } };
+})(typeof self !== 'undefined' ? self : this);
