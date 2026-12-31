@@ -64,7 +64,7 @@
   const RING = { bomb: [R.BOMB_R, null], freeze: [R.FREEZE_R, '#c9ecff'], trap: [R.TRAP_PAINT_R, null], burst: [R.SHOT_R, null], blast: [R.RAID_R, null], burstBall: [R.BALL_POP_R, null], bounce: [0.7, '#ffffff'] };
 
   function create(cv) {
-    const c = cv.getContext('2d');
+    const c = cv.getContext('2d', { alpha: false });      /* 每格都畫滿，不需要和背景混色 */
     let W = 0, H = 0, ts = 40, off = 0, boxW = 0, boxH = 0, boxAt = 0;
     const cam = { x: 0, y: 0, ready: false };
     const layer = paintLayer();
@@ -146,11 +146,10 @@
       shake = Math.max(0, shake - dt);
       c.save();
       if (shake) c.translate(Math.sin(time * 90) * shake * 14, Math.cos(time * 70) * shake * 10);
-      c.fillStyle = Scene.get(view.map).ground; c.fillRect(-20, -20, W + 40, H + 40);
       const x0 = Math.floor(cam.x - (W / 2 + off) / ts) - 1, x1 = Math.ceil(cam.x + (W / 2 - off) / ts) + 1;
       const y0 = Math.floor(cam.y - H / 2 / ts / FLAT) - 1, y1 = Math.ceil(cam.y + H / 2 / ts / FLAT) + 2;
 
-      if (!floor(view.map)) Scene.ground(c, view.map, { sx, sy, ts, x0, x1, y0, y1 });
+      if (!floor(view.map)) { c.fillStyle = Scene.get(view.map).ground; c.fillRect(-20, -20, W + 40, H + 40); Scene.ground(c, view.map, { sx, sy, ts, x0, x1, y0, y1 }); }
       /* 畫面外的角色與物件不用畫 */
       const seen = (x, y, m) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m + 1;
 
@@ -366,13 +365,14 @@
       rocks(b, view, X, Y, k, x0, x1, y0, y1);
       at = { cx, cy, k, bw, bh, d }; age = 0;
     }
-    return function (view, center, range, box, dt) {
-      const d = Math.min(2, root.devicePixelRatio || 1), c = cv.getContext('2d');
+    const c = cv.getContext('2d', { alpha: false });
+    return function (view, center, range, box, dt, slow) {
+      const d = Math.min(2, root.devicePixelRatio || 1);
       if ((sizeT -= dt) <= 0) { sizeT = 0.25; lw = cv.clientWidth; lh = cv.clientHeight; }
       const w = lw, h = lh; if (!w) return;
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); at = null; }
       const cx = px(center), cy = py(center), k = Math.min(w, h) / range; age += dt;
-      if (!at || age > 0.18 || at.d !== d || k < at.k * 0.9 || k > at.k * 1.1 || Math.hypot(cx - at.cx, cy - at.cy) > PAD * 0.8) rebuild(view, cx, cy, k, w, h, d);
+      if (!at || age > (slow ? 0.35 : 0.18) || at.d !== d || k < at.k * 0.9 || k > at.k * 1.1 || Math.hypot(cx - at.cx, cy - at.cy) > PAD * 0.8) rebuild(view, cx, cy, k, w, h, d);
       const z = k / at.k; c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = Scene.get(view.map).ground; c.fillRect(0, 0, w, h);
       c.drawImage(base, 0, 0, at.bw * d, at.bh * d, w / 2 + (at.cx - cx) * k - at.bw * z / 2, h / 2 + (at.cy - cy) * k - at.bh * z / 2, at.bw * z, at.bh * z);
       marks(c, view, center, x => (x - cx) * k + w / 2, y => (y - cy) * k + h / 2, k, w, h, box);

@@ -26,7 +26,7 @@ function inspect() {
   /* 計分條與名牌不能超出畫面，也不能壓到小地圖和按鈕 */
   const rects = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(r => r.width);
   for (const r of rects('.score,.rk')) { if (r.left < 0 || r.right > W) out.push('計分排名超出畫面'); for (const m of rects('.minimap,.hud-tl,.zoom,#tools')) if (r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) out.push('計分排名壓到其他元件'); }
-  for (const e of document.querySelectorAll('.sc,.res-share span')) if (e.scrollWidth > e.clientWidth + 1) out.push('分數被裁 ' + e.textContent);
+  for (const e of document.querySelectorAll('.sc,.res-share span,.res-list .who')) if (e.scrollWidth > e.clientWidth + 1) out.push('分數被裁 ' + e.textContent);
   /* 英文單字被從中間斷開 */
   for (const e of scope.querySelectorAll('h1 span,h2,h3,button span,button[data-t],b[data-t],small[data-t],p[data-t]')) {
     const n = e.firstChild; if (!n || n.nodeType !== 3 || !e.getClientRects().length) continue;

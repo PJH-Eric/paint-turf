@@ -113,7 +113,9 @@
     }
   }
   function init() {
-    const mo = new MutationObserver(list => { for (const m of list) m.addedNodes.forEach(scan); sweep(); });
+    /* 同一畫格內不管改了幾次，只重新量一次 */
+    let due = false;
+    const mo = new MutationObserver(list => { for (const m of list) m.addedNodes.forEach(scan); if (!due) { due = true; root.requestAnimationFrame(() => { due = false; sweep(); }); } });
     mo.observe(doc.body, { childList: true, subtree: true });
     scan(doc.body);
     setInterval(sweep, 400);

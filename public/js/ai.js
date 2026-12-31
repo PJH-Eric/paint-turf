@@ -102,13 +102,17 @@
     return true;
   }
 
+  let busy = null, at0 = 0, quota = 0;      /* 同一步最多三隻重新找路，其他的下一步再算 */
+
   /** 回傳這一步的輸入 { x, y, use } */
   function think(b, s, p, dt) {
     if (s.phase !== 'playing' || p.gone || Rules.held(p)) return { x: 0, y: 0, use: false };
     const cfg = LEVELS[b.level];
     b.t -= dt;
     if (b.rest > 0) b.rest -= dt;
-    if (b.t <= 0) {
+    if (s !== busy || s.timeLeft !== at0) { busy = s; at0 = s.timeLeft; quota = 3; }
+    if (b.t <= 0 && quota > 0) {
+      quota--;
       b.t = cfg.think * (0.8 + b.rand() * 0.4);
       if (b.rand() < cfg.idle) b.rest = 0.5;
       plan(b, s, p);

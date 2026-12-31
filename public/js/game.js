@@ -74,7 +74,7 @@
       h('span.sc-g', {}, teams.slice(0, half).map(cell)),
       h('span.clock', {}, el.time = h('b', { role: 'timer' })),
       h('span.sc-g.right', {}, teams.slice(half).map(cell)),
-      many ? null : h('span.meter', { 'aria-hidden': 'true' }, teams.map(t => el.meter[t] = h('i.c' + t))));
+      many ? null : h('span.meter', { 'aria-hidden': 'true' }, el.meter[teams[1]] = h('i.c' + teams[1]), el.meter[teams[0]] = h('i.c' + teams[0])));
     el.ranks = h('div.ranks', { role: 'list', ta: 'game.rank' });
     el.top = h('div.hud-top', {}, el.bar, el.ranks);
     el.map = h('canvas.minimap', { ta: 'game.map', role: 'img' });
@@ -108,7 +108,8 @@
     S.bgm(true);
     G.raf = requestAnimationFrame(frame);
   }
-  const reduce = () => Store.settings.reduce || (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduce = () => Store.settings.reduce || !!(calm && calm.matches);
 
   function unmount() {
     if (!G) return;
@@ -140,17 +141,21 @@
     const n = i => area(G.view.players[i].painted), list = G.cards.map((c, i) => i).sort((a, b) => n(b) - n(a) || G.cards[a].at - G.cards[b].at);
     /* 名牌只放得下前幾名；自己不在裡面時，最後一格換成自己 */
     const fit = Math.min(list.length, 8, Math.max(3, Math.floor(G.wide / (G.view.players.length > 9 ? 78 : 72)))), mine = list.indexOf(G.session.me), show = k => (mine >= fit ? k < fit - 1 || k === mine : k < fit);
-    const key = list.join() + '|' + fit, moved = G.shown.rank !== key, slide = moved && G.shown.rank && !G.render.opts.reduce;
-    const els = G.cards.map(c => [c.chip].concat(G.open ? c.el : [])).flat(), old = slide ? els.map(e => e.getBoundingClientRect()) : null;
+    const key = (G.open ? list : list.filter((i, k) => show(k))).join() + '|' + fit + G.open, moved = G.shown.rank !== key, slide = moved && G.shown.rank && !G.render.opts.reduce && !(G.lag > 20);      /* 裝置吃力時直接換位，不播動畫 */
+    const els = slide ? G.cards.flatMap(c => (c.chip.hidden ? [] : [c.chip]).concat(G.open ? c.el : [])) : [], spot = e => [e.offsetLeft, e.offsetTop, e.offsetWidth], old = els.map(spot);
     list.forEach((i, k) => {
       const c = G.cards[i], no = String(1 + list.filter(j => n(j) > n(i)).length); if (G.open) put('r' + i, c.rk, no); put('q' + i, c.crk, no);
+      if (!moved && !show(k)) return;
       const say = no + ' ' + nameOf(G.view.players[i]) + ' ' + n(i); if (G.shown['l' + i] !== say) { G.shown['l' + i] = say; c.chip.setAttribute('aria-label', say); }
-      if (moved) { c.at = k; c.el.style.order = c.chip.style.order = k; c.chip.hidden = !show(k); }
+      if (!moved) return;
+      c.at = k; const off = !show(k); if (c.chip.hidden !== off) c.chip.hidden = off;
+      if (!off) c.chip.style.order = k; if (G.open) c.el.style.order = k;
     });
     G.shown.rank = key;
-    if (slide) els.forEach((e, i) => {
-      const r = e.getBoundingClientRect(), x = old[i].left - r.left, y = old[i].top - r.top;
-      if (old[i].width && r.width && (x || y)) e.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    const now = els.map(spot);      /* 位置一次讀完再開始動畫 */
+    els.forEach((e, i) => {
+      const x = old[i][0] - now[i][0], y = old[i][1] - now[i][1];
+      if (old[i][2] && now[i][2] && (x || y)) e.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
     });
   }
 
@@ -223,13 +228,15 @@
     G.inp = { x: Math.round(x * 200) / 200, y: Math.round(y * 200) / 200 };
   }
 
-  /** 裝置跟不上時自動降一級畫面解析度，操作保持順暢；切到背景的長停頓不算 */
+  /** 裝置跟不上時自動降一級畫面解析度；2 秒後沒有明顯變快就還原，不再嘗試。切到背景的長停頓不算 */
   function smooth(gap) {
     if (gap > 250 || G.session.paused || G.view.phase !== 'playing') return;
     G.lag = (G.lag || 16) * 0.97 + gap * 0.03; G.calm = (G.calm || 0) + gap;
-    if (G.calm < 2000 || G.lag < 26) return;
+    if (G.calm < 2500 || G.stuck) return;
+    if (G.tried && G.lag > G.tried[1] * 0.92) { G.render.opts.dpr = G.tried[0]; G.stuck = true; return; }
+    G.tried = null; if (G.lag < 19.5) return;
     const o = G.render.opts, next = [1.5, 1.25, 1].find(v => v < Math.min(o.dpr, root.devicePixelRatio || 1) - 0.01);
-    if (next) { o.dpr = next; G.calm = 0; G.lag = 16; }
+    if (next) { G.tried = [o.dpr, G.lag]; o.dpr = next; G.calm = 0; }
   }
   function frame(now) {
     if (!G) return;
@@ -255,18 +262,23 @@
     G.render.opts.reduce = reduce();
     G.render.opts.left = G.open && root.innerWidth >= 1000 ? 266 : 0;
     G.render.draw(v, s.me, G.follow, G.time, s.paused ? 0 : dt, nameOf);
-    if ((G.hudT -= dt) <= 0) { G.hudT = 0.1; hud(); }
-    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
-    { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, dt); }
+    /* 文字與排版的更新比畫布貴，每 0.2 秒一次；撿到或用掉道具時立刻更新 */
+    const held = v.players[s.me] && v.players[s.me].item;
+    if ((G.hudT -= dt) <= 0 || held !== G.held) { G.hudT = 0.2; G.held = held; hud(); }
+    else if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
+    /* 裝置吃力時小地圖隔一格畫一次 */
+    G.mapDt = (G.mapDt || 0) + dt; G.odd = !G.odd;
+    if (G.odd || !(G.lag > 18)) { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, G.mapDt, G.lag > 18); G.mapDt = 0; }
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
 
   const pct = x => (Math.round(x * 1000) / 10).toFixed(1) + '%';
   const area = n => Math.round(n / (R.Q * R.Q));
-  function put(k, el, v) { if (G.shown[k] !== v) { G.shown[k] = v; el.textContent = v; } }
+  /** 只改現有文字節點的內容，不增減節點，才不會驚動捲軸元件重新量整頁 */
+  function put(k, el, v) { if (G.shown[k] === v) return; G.shown[k] = v; if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.nodeValue = v; else el.textContent = v; }
   function hud() {
     const v = G.view, s = G.session, e = G.el;
-    for (const q of shares(v.canvas.area, v.teams)) { put('p' + q.t, e.pct[q.t], pct(q.v)); e.meter[q.t].style.width = q.v * 100 + '%'; }
+    for (const q of shares(v.canvas.area, v.teams)) { put('p' + q.t, e.pct[q.t], pct(q.v)); const w = Math.round(q.v * 1000) / 10; if (G.shown['m' + q.t] !== w) { G.shown['m' + q.t] = w; e.meter[q.t].style.transform = 'translateX(' + (w - 100) + '%)'; } }
     const t = Math.ceil(v.timeLeft); put('time', e.time, Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
     e.bar.classList.toggle('last', v.phase === 'playing' && t <= 10);
     const me = v.players[s.me];
@@ -343,25 +355,32 @@
   }
 
   function showResult(res, outcome, rec) {
-    const s = G.session, teams = G.view.teams, sh = shares(res.areas, teams);
+    const s = G.session, me = res.players[s.me], teams = G.view.teams, sh = shares(res.areas, teams);
     const title = outcome ? 'res.' + outcome : res.winner < 0 ? 'res.draw' : 'res.team' + res.winner;
     const pic = h('canvas.res-map', { role: 'img', ta: 'res.map' });
     const list = res.players.slice().sort((x, y) => y.painted - x.painted);
-    const notes = [];
+    const notes = [], big = list.length > 6;      /* 人多時排名分兩欄，不用一直往下捲 */
     if (rec && rec.best) notes.push(h('p.note.best', { t: 'res.best' }));
     if (rec) rec.unlocked.forEach(id => notes.push(h('p.note', {}, h('span.star', { html: Art.ICON.star }), h('span', { t: 'res.unlock' }), h('b', { t: 'ach.' + id }))));
     if (rec && rec.saved === false) notes.push(h('p.note.warn', { t: 'res.nosave' }));
     const body = h('div.result', {},
-      h('div.res-share' + (teams.length > 2 ? '.many' : ''), { role: 'group' }, sh.map(q => h('span.c' + q.t + '.r' + q.t + (q.t === res.winner ? '.won' : ''), { style: 'flex-grow:' + Math.max(teams.length > 2 ? 0.2 : 0.22, q.v) }, h('b', { text: pct(q.v) }), h('small', { t: 'team.' + q.t })))),
+      h('div.res-share' + (teams.length > 2 ? '.many' : ''), { role: 'group' }, sh.map(q => h('span.c' + q.t + '.r' + q.t + (q.t === res.winner ? '.won' : ''), { style: 'flex-grow:' + Math.max(teams.length > 2 ? 0.2 : 0.22, q.v) }, h('b', { text: pct(q.v) }), h('small', { t: 'team.' + q.t }), q.t === res.winner ? h('i.win', { 'aria-hidden': 'true', html: Art.ICON.star }) : null))),
       res.reason === 'left' ? h('p.note.warn', { t: 'res.left' }) : null,
-      h('div.res-cols', {}, pic, h('ol.res-list', {}, list.map(p => h('li.t' + p.team + (p.slot === s.me ? '.me' : ''), {}, Art.face(p.look, p.team, 34, { happy: true }), h('b', { text: nameOf(p) }), p.slot === res.mvp && p.painted ? h('em', { t: 'res.mvp' }) : null, h('span', { t: 'res.area', v: { n: area(p.painted) } }))))),
+      h('div.res-cols' + (big ? '.big' : ''), {}, pic, h('ol.res-list', { style: '--rows:' + Math.ceil(list.length / 2) }, list.map(p => h('li.t' + p.team + (p.slot === s.me ? '.me' : ''), {},
+        h('i.no', { text: String(1 + list.filter(q => area(q.painted) > area(p.painted)).length) }), Art.face(p.look, p.team, 32, { happy: true }),
+        h('div.who', {}, h('b', { text: nameOf(p) }), p.slot === res.mvp && p.painted ? h('em', { t: 'res.mvp' }) : null),
+        big ? h('span.n', { ta: 'res.area', v: { n: area(p.painted) }, role: 'img', text: String(area(p.painted)) }) : h('span.n', { t: 'res.area', v: { n: area(p.painted) } }))))),
       notes);
     const act = fn => () => { const d = G.dlg; G.dlg = null; if (d) d.close('act'); fn(); };
     const h2 = G.hooks, foot = [];
     if (h2.again) foot.push(U.btn('res.again', act(h2.again), 'main')); else if (h2.waitKey) foot.push(h('span.wait', { t: h2.waitKey }));
     if (h2.room) foot.push(U.btn('res.room', act(h2.room), ''));
     foot.push(U.btn('res.home', act(h2.home), 'ghost'), U.btn('res.share', () => root.Share.open({ res, sh, title, map: G.view, me: s.me, nameOf, pct, area }), 'ghost'));
-    G.dlg = U.dialog(title, body, { cls: 'res', locked: true, clear: true, foot });
+    G.dlg = U.dialog(title, body, { cls: 'res.w' + (res.winner < 0 ? 'x' : res.winner), locked: true, clear: true, foot });
+    /* 標題列用獲勝隊伍的顏色，旁邊站著自己（觀戰時是塗最多的那隻） */
+    const hero = res.players[me ? me.slot : res.mvp];
+    G.dlg.title.after(h('p.res-sub', {}, h('span', { t: 'map.' + res.map }), h('span', { t: 'sec', v: { n: res.timeLimit } })));
+    G.dlg.title.parentNode.append(Art.canvas(84, (c, z) => Art.monster(c, z / 2, z * 0.93, z * 0.84, hero.look, hero.team, { happy: true, t: 1 }), 'res-hero'));
     const paintMap = () => { if (G) root.Render.minimap(pic, G.view); };
     paintMap(); requestAnimationFrame(paintMap);
   }
