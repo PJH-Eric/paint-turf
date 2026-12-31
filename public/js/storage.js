@@ -5,7 +5,7 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
   const K = 'paint-turf:v1:', KEEP = 100, SEEN = 400;
-  const SETTINGS = { sfx: 0.8, bgm: 0.4, vibrate: true, reduce: false, stickRight: false, lobbyChat: true, zoom: 1 };
+  const SETTINGS = { sfx: 0.8, bgm: 0.4, vibrate: true, reduce: false, useLeft: false, lobbyChat: true, zoom: 1 };
   const SOLO = { size: 2, level: 'normal', map: 'meadow', time: 90, items: true };
   const PROFILE = { name: '', look: 'bean' };
 

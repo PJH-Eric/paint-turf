@@ -63,7 +63,6 @@
     el.panelBtn = U.iconBtn('panel', 'game.info', () => panel(!G.open), 'panel-btn');
     el.count = h('div.count', { 'aria-live': 'assertive' });
     el.use = h('button.use', { type: 'button', ta: 'game.use' }, el.useIcon = h('span.use-i'), h('kbd', { text: 'Space' }));
-    el.knob = h('i'); el.stick = h('div.stick', { 'aria-hidden': 'true' }, el.knob);
     el.status = h('p.status', { role: 'status' });
     el.board = h('div.board', { role: 'list' });
     el.goal = h('p.goal', { t: 'game.goal' });
@@ -71,15 +70,15 @@
     const spec = session.me < 0;
     screen.replaceChildren(h('div.game' + (spec ? '.spec' : ''), {}, cv,
       h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.bar, el.map, el.zoom, el.side, el.count,
-      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.stick, spec ? null : el.use));
+      spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.use));
 
     G = {
-      session, hooks, el, cv, view, render: root.Render.create(cv), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, stick: null,
+      session, hooks, el, cv, view, render: root.Render.create(cv), raf: 0, last: 0, time: 0, mapT: 0, hudT: 0, over: false, shown: {}, keys: {}, drag: null,
       follow: spec ? 0 : session.me, inp: { x: 0, y: 0 }, open: false, lastSent: '', cards: [], result: null
     };
     for (const p of view.players) { p.rx = p.x; p.ry = p.y; }
     G.render.opts.reduce = reduce();
-    el.stick.classList.toggle('right', Store.settings.stickRight); el.use.classList.toggle('left', Store.settings.stickRight);
+    el.use.classList.toggle('left', Store.settings.useLeft);
     zoom(0);
     buildBoard();
     panel(root.innerWidth >= 1000 || (spec && root.innerHeight > 560));
@@ -128,25 +127,21 @@
     on(doc, 'visibilitychange', () => { G.keys = {}; if (doc.hidden && G.session.kind === 'solo' && !G.over && !G.session.paused) pause(); });
     on(G.cv, 'wheel', e => { e.preventDefault(); if (!U.stack.length) zoom(-Math.max(-1, Math.min(1, e.deltaY / 100))); }, { passive: false });
     if (G.session.me < 0) return;
-    /* 場景任何地方按住都能當搖桿，圓盤移到手指下 */
-    const st = G.el.stick;
+    /* 場景任何地方按住拖曳就能移動，畫面上不顯示搖桿 */
     const move = e => {
-      const s = G.stick, dx = e.clientX - s.x, dy = e.clientY - s.y, m = Math.hypot(dx, dy), k = Math.min(1, 46 / (m || 1));
-      G.el.knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)';
-      /* 任意角度；推過一半就是全速。手指拉遠時底座跟著走，換方向不必先拖回原點 */
+      const s = G.drag, dx = e.clientX - s.x, dy = e.clientY - s.y, m = Math.hypot(dx, dy);
+      /* 任意角度；推過一半就是全速。手指拉遠時起點跟著走，換方向不必先拖回原點 */
       const v = m < 9 ? 0 : Math.min(1, m / 26); s.dx = m ? dx / m * v : 0; s.dy = m ? dy / m * v : 0;
-      if (m > 60) { s.x += dx * (1 - 60 / m); s.y += dy * (1 - 60 / m); place(); }
+      if (m > 60) { s.x += dx * (1 - 60 / m); s.y += dy * (1 - 60 / m); }
     };
-    const place = () => { const b = st.parentNode.getBoundingClientRect(); st.style.left = G.stick.x - b.left + 'px'; st.style.top = G.stick.y - b.top + 'px'; };
     const start = e => {
-      if (G.stick || (e.pointerType === 'mouse' && e.button)) return;
+      if (G.drag || (e.pointerType === 'mouse' && e.button)) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
-      G.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+      G.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       e.currentTarget.setPointerCapture(e.pointerId);
-      st.classList.add('on'); place();
     };
-    const end = e => { if (!G.stick || G.stick.id !== e.pointerId) return; G.stick = null; st.classList.remove('on'); st.style.left = st.style.top = ''; G.el.knob.style.transform = ''; };
-    for (const t of [G.cv, st]) { on(t, 'pointerdown', start); on(t, 'pointermove', e => { if (G.stick && G.stick.id === e.pointerId) move(e); }); on(t, 'pointerup', end); on(t, 'pointercancel', end); }
+    const end = e => { if (!G.drag || G.drag.id !== e.pointerId) return; G.drag = null; };
+    { const t = G.cv; on(t, 'pointerdown', start); on(t, 'pointermove', e => { if (G.drag && G.drag.id === e.pointerId) move(e); }); on(t, 'pointerup', end); on(t, 'pointercancel', end); }
     on(G.cv, 'contextmenu', e => e.preventDefault());
     on(G.el.use, 'pointerdown', e => { e.preventDefault(); use(); });
     on(G.el.use, 'keydown', e => { if (e.code === 'Enter') { e.preventDefault(); use(); } });
@@ -174,7 +169,7 @@
   function readInput(dt) {
     let x = 0, y = 0;
     if (!U.stack.length) {
-      if (G.stick) { x = G.stick.dx; y = G.stick.dy; }
+      if (G.drag) { x = G.drag.dx; y = G.drag.dy; }
       const k = G.keys; if (k.l || k.r || k.u || k.d) { x = (k.r ? 1 : 0) - (k.l ? 1 : 0); y = (k.d ? 1 : 0) - (k.u ? 1 : 0); if (x || y) [x, y] = steer(x, y, dt); else G.dir = null; } else G.dir = null;
     }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
@@ -304,7 +299,7 @@
   root.Game = {
     localSession, mount, unmount, finish, firstCount, setPaused, nameOf, pct, area,
     get on() { return !!G; }, get over() { return !!(G && G.over); }, get session() { return G && G.session; },
-    applySettings() { if (!G) return; zoom(0); G.el.stick.classList.toggle('right', Store.settings.stickRight); G.el.use.classList.toggle('left', Store.settings.stickRight); },
+    applySettings() { if (!G) return; zoom(0); G.el.use.classList.toggle('left', Store.settings.useLeft); },
     relabel() { if (G) { G.shown = {}; hud(); } }
   };
 })(typeof self !== 'undefined' ? self : this);

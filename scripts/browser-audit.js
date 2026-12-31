@@ -33,11 +33,11 @@ function inspect() {
 
 async function screens(b, url, w, h, touch, lang) {
   const tag = w + 'x' + h + '-' + lang, p = await b.page({ w, h, touch }), look = async n => { await sleep(180); for (const x of await p.eval(inspect)) bad.push(tag + ' ' + n + '：' + x); if (lang === 'zh-Hant' || w < 400 || n === 'room') await p.shot(path.join(OUT, n + '-' + tag + '.png')); };
-  await p.init('window.PT_FAST=1.2;');
+  await p.init('window.PT_FAST=1.8;');
   await p.goto(url + '/?lang=' + lang); await look('home');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
   await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.size=4"); await p.tap('solo.start'); await sleep(250);
-  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game');
+  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval('Store.settings.useLeft=true;Game.applySettings()'); await look('game-left');
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
   check(await p.eval("Game.pct(Game.session.view.result.share[0])===document.querySelector('.r0 b').textContent"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');
@@ -57,7 +57,7 @@ async function solo(b, url) {
   const Z = 'Store.settings.zoom'; await p.key('keyDown', 'Equal', '+', 187); await p.key('keyUp', 'Equal', '+', 187); check(await p.eval(Z) === 1.2, '＋鍵不能放大'); await p.tap('game.zoomout'); await p.tap('game.zoomout'); check(await p.eval(Z + '<0.9&&' + Z + '>0.8'), '－按鈕不能縮小');
   for (let i = 0; i < 8; i++) await p.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 400, deltaX: 0, deltaY: 100 }); await sleep(150); check(await p.eval(Z + "===0.5&&document.querySelector('[data-ta=\"game.zoomout\"]').disabled"), '滾輪或縮小下限不對'); await sleep(500); await p.shot(path.join(OUT, 'zoom-out.png')); await p.eval(Z + '=1;Game.applySettings()');
   await p.mouse('mousePressed', 600, 400);
-  for (const deg of [20, 75, 130, 200, 290, 340]) { const a = deg * Math.PI / 180; await p.mouse('mouseMoved', 600 + Math.cos(a) * 55, 400 + Math.sin(a) * 55); await sleep(120); const got = await p.eval('(()=>{const q=' + F + '.players[0];return Math.atan2(q.vy,q.vx)*180/Math.PI})()'); check(Math.abs(Math.sin((got - deg) * Math.PI / 180)) < 0.04, '搖桿角度 ' + deg + ' 實得 ' + got); }
+  for (const deg of [20, 75, 130, 200, 290, 340]) { const a = deg * Math.PI / 180; await p.mouse('mouseMoved', 600 + Math.cos(a) * 55, 400 + Math.sin(a) * 55); await sleep(120); const got = await p.eval('(()=>{const q=' + F + '.players[0];return Math.atan2(q.vy,q.vx)*180/Math.PI})()'); check(Math.abs(Math.sin((got - deg) * Math.PI / 180)) < 0.04, '拖曳角度 ' + deg + ' 實得 ' + got); }
   await p.mouse('mouseReleased', 600, 400); await sleep(60);
   await p.mouse('mousePressed', 500, 500); await p.mouse('mouseMoved', 400, 500); await sleep(600); check(await p.eval(F + '.players[0].vx<-4'), 'solo 拖曳不能動'); await p.mouse('mouseReleased', 400, 500);
   await p.eval(F + ".players[0].item='bomb'"); await sleep(150); await p.press('Space'); await sleep(150); check(await p.eval(F + '.players[0].item===null'), 'solo 空白鍵不能用道具');
@@ -83,7 +83,7 @@ async function touch(b, url) {
   await p.eval("Store.solo.size=4;Store.solo.level='hard';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
   await p.eval(V + ".players[0].item='bomb'"); await sleep(120); const u = await p.rect('.use'), x = await p.eval(V + '.players[0].y'), t = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await t('touchStart', [[500, 400]]); await t('touchMove', [[500, 490]]); await sleep(200); await t('touchStart', [[500, 490], [u.x, u.y]]); await sleep(100); await t('touchEnd', [[500, 490]]); await sleep(500);
-  check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval("!document.querySelector('.stick.on')"), '觸控：放開後搖桿沒回復');
+  check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval(V + '.players[0].vx===0&&!document.querySelector(".stick")'), '觸控：放開後沒停下');
   const ms = await p.eval(`(async()=>{const s=Game.session,v=s.view,b=v.players.map((q,i)=>AI.createBrain('hard',i+1));let n=0;while(v.phase==='playing'&&v.timeLeft>8){const i={};v.players.forEach((q,k)=>{i[k]=AI.think(b[k],v,q,Rules.DT)});Rules.step(v,i,Rules.DT);if(++n%200===0)await new Promise(r=>setTimeout(r))}await new Promise(r=>setTimeout(r,1200));const cv=document.querySelector('.scene'),d=[];const rd=Render.create(cv);rd.opts.zoom=0.5;for(let i=0;i<70;i++){const t=performance.now();rd.draw(v,0,0,i/60,1/60,null);d.push(performance.now()-t)}return d.slice(10).sort((a,c)=>a-c)[54]})()`);
   console.log('8 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
 }
@@ -98,7 +98,7 @@ async function online(b, url) {
   await c.click('.chat-f input'); await c.type('<img src=x onerror=alert(1)>'); await c.press('Enter'); await c.eval("document.querySelector('.chat-f').requestSubmit()"); await a.until("document.querySelector('.chat-log').textContent.includes('<img')"); check(await a.eval("!document.querySelector('.chat-log img')"), '聊天出現 HTML');
   await c.tap('room.ready'); await a.until('!Online.room.block'); await a.tap('room.start'); await Promise.all([a, c, s].map(p => p.until("App.screen==='game'&&Game.session.view.phase==='playing'")));
   await a.key('keyDown', 'ArrowRight'); await sleep(900); await a.shot(path.join(OUT, 'online-host.png')); await c.shot(path.join(OUT, 'online-phone.png')); await s.shot(path.join(OUT, 'online-spec.png'));
-  check(await s.eval("!document.querySelector('.stick,.use')&&!!document.querySelector('.card.t0')"), '觀戰看到操作鈕'); await s.click('button.card.t1');
+  check(await s.eval("!document.querySelector('.use')&&!!document.querySelector('.card.t0')"), '觀戰看到操作鈕'); await s.click('button.card.t1');
   for (const x of await s.eval(inspect)) bad.push('觀戰畫面：' + x);
   await c.eval('location.reload()'); await sleep(300); await c.until("window.App&&App.screen==='game'&&Game.session.view.phase==='playing'"); await sleep(400); await a.key('keyUp', 'ArrowRight'); await sleep(400);
   const canvas = p => p.eval('Game.session.view.canvas.area.join()'); const [k1, k2, k3] = await Promise.all([a, c, s].map(canvas)); check(k1 === k2 && k1 === k3, '三端畫布不同 ' + [k1, k2, k3]);

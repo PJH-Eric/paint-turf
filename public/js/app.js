@@ -99,7 +99,7 @@
     const s = Store.settings, was = Game.on && Game.session.kind === 'solo' && !Game.over && !Game.session.paused;
     if (was) Game.setPaused(true);
     const save = (k, v) => { s[k] = v; Store.save('settings'); App.apply(); };
-    const f = { bgm: U.slider('set.bgm', s.bgm, v => save('bgm', v)), sfx: U.slider('set.sfx', s.sfx, v => save('sfx', v)), vibrate: U.toggle('set.vibrate', s.vibrate, v => save('vibrate', v)), reduce: U.toggle('set.reduce', s.reduce, v => save('reduce', v)), stickRight: U.toggle('set.stick', s.stickRight, v => save('stickRight', v)), lobbyChat: U.toggle('set.chat', s.lobbyChat, v => save('lobbyChat', v)) };
+    const f = { bgm: U.slider('set.bgm', s.bgm, v => save('bgm', v)), sfx: U.slider('set.sfx', s.sfx, v => save('sfx', v)), vibrate: U.toggle('set.vibrate', s.vibrate, v => save('vibrate', v)), reduce: U.toggle('set.reduce', s.reduce, v => save('reduce', v)), useLeft: U.toggle('set.useleft', s.useLeft, v => save('useLeft', v)), lobbyChat: U.toggle('set.chat', s.lobbyChat, v => save('lobbyChat', v)) };
     setDlg = U.dialog('set.title', h('div.form', {}, Object.values(f),
       h('div.row', {}, U.btn('set.reset', () => { Store.resetSettings(); for (const k in f) f[k].set(s[k]); App.apply(); U.toast('set.resetdone'); }, 'ghost'), U.btn('set.clear', () => U.confirm('set.clear', 'set.clearq', 'set.clear', () => { Store.clearRecords(); U.toast('set.cleared'); if (App.screen === 'records') records(); }), 'danger'))),
     { onClose() { setDlg = null; if (was && Game.on) Game.setPaused(false); } });
