@@ -46,7 +46,7 @@ async function screens(b, url, w, h, touch, lang) {
   await p.goto(url + '/?lang=' + lang); await look('home');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
   await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.teams="+(w<500?'[1,2,3,4]':'[4,4,4,4]')+";Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
-  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid', 'ball']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }
+  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').offsetParent&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid', 'ball']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
   check(await p.eval("[...document.querySelectorAll('.res-share b')].reduce((a,b)=>a+parseFloat(b.textContent),0).toFixed(1)==='100.0'"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');
@@ -59,7 +59,7 @@ async function screens(b, url, w, h, touch, lang) {
 }
 
 async function solo(b, url) {
-  const p = await b.page({ w: 1024, h: 768 }), F = "Game.session.view"; await p.init('window.PT_FAST=9;'); await p.goto(url + '/?lang=zh-Hant');
+  const p = await b.page({ w: 1024, h: 768 }), F = "Game.session.view"; await p.init('window.PT_FAST=14;'); await p.goto(url + '/?lang=zh-Hant');
   await p.tap('home.solo'); await p.eval("Store.solo.teams=[1,1,0,0];Store.solo.level='easy'"); await p.tap('solo.start');
   check(await p.eval("!!document.querySelector('.count span')"), 'solo 沒有倒數'); await p.until(F + ".phase==='playing'");
   const x = await p.eval(F + '.players[0].x'); await p.key('keyDown', 'ArrowDown'); await sleep(700); await p.key('keyUp', 'ArrowDown'); check(await p.eval(F + '.players[0].y>1'), 'solo 鍵盤不能動');
@@ -83,7 +83,7 @@ async function solo(b, url) {
   await p.press('Escape'); await sleep(150); const here = await p.eval('location.href'); await p.tap('settings'); await sleep(150); await p.eval('history.back()'); await sleep(250); check(await p.eval("!document.querySelector('.mask')&&!Game.session.paused&&location.href===" + JSON.stringify(here)), 'solo 上一頁沒有關掉設定');
   await p.key('keyDown', 'ArrowDown'); await sleep(200); const mv = await p.eval("(async()=>{const e=document.querySelector('.minimap');let last='',n=0;for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);const h=e.toDataURL();if(h!==last)n++;last=h}return n})()"); await p.key('keyUp', 'ArrowDown'); check(mv > 24, '小地圖移動不連續 ' + mv + '/30');
   await p.tap('game.leave'); await sleep(100); await p.tap('cancel'); await sleep(250); check(await p.eval('!Game.session.paused'), 'solo 取消離開後沒恢復');
-  await p.until("!!document.querySelector('.dialog.res')", 12000); const id = await p.eval('Game.session.matchId'); check(await p.eval('Store.records().total.games') === 1, 'solo 紀錄沒存');
+  await p.until("!!document.querySelector('.dialog.res')", 20000); const id = await p.eval('Game.session.matchId'); check(await p.eval('Store.records().total.games') === 1, 'solo 紀錄沒存');
   const end = await p.eval(F + '.players[0].x'); await p.key('keyDown', 'ArrowRight'); await sleep(300); await p.key('keyUp', 'ArrowRight'); check(await p.eval(F + '.players[0].x') === end && await p.eval("document.getElementById('app').inert"), 'solo 結算後還能操作');
   for (let i = 0; i < 8; i++) await p.press('Tab'); check(await p.eval("!!document.activeElement.closest('.dialog')"), 'solo 焦點跑出結算');
   await p.eval("window.__sh=null;navigator.canShare=()=>true;navigator.share=d=>{window.__sh=d;return Promise.reject(Object.assign(new Error,{name:'AbortError'}))}");

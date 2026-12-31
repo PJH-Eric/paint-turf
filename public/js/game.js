@@ -69,19 +69,19 @@
     twins = {};
     for (const p of view.players) if (!p.name) { const n = seen[p.look] = (seen[p.look] || 0) + 1; if (n > 1) twins[p.slot] = n; }
     el.pct = {}; el.meter = {};
-    const cell = t => h('span.sc.c' + t + (t === mine ? '.mine' : ''), {}, el.pct[t] = h('b'), h('small', { t: 'team.' + t }));
-    el.bar = h('div.score' + (teams.length > 2 ? '.many' : ''), { role: 'group' },
+    const many = teams.length > 2, cell = t => h('span.sc.c' + t + (t === mine ? '.mine' : ''), {}, el.pct[t] = h('b'), h('small', { t: 'team.' + t }), many ? h('u', { 'aria-hidden': 'true' }, el.meter[t] = h('i')) : null);
+    el.bar = h('div.score' + (many ? '.many' : ''), { role: 'group' },
       h('span.sc-g', {}, teams.slice(0, half).map(cell)),
       h('span.clock', {}, el.time = h('b', { role: 'timer' })),
       h('span.sc-g.right', {}, teams.slice(half).map(cell)),
-      h('span.meter', { 'aria-hidden': 'true' }, teams.map(t => el.meter[t] = h('i.c' + t))));
+      many ? null : h('span.meter', { 'aria-hidden': 'true' }, teams.map(t => el.meter[t] = h('i.c' + t))));
     el.ranks = h('div.ranks', { role: 'list', ta: 'game.rank' });
     el.top = h('div.hud-top', {}, el.bar, el.ranks);
     el.map = h('canvas.minimap', { ta: 'game.map', role: 'img' });
     el.zoom = h('div.zoom', {}, el.zin = U.iconBtn('plus', 'game.zoomin', () => zoom(1)), el.zout = U.iconBtn('minus', 'game.zoomout', () => zoom(-1)));
     el.leave = U.iconBtn('back', 'game.leave', () => hooks.leave());
     el.pause = session.kind === 'solo' ? U.iconBtn('pause', 'game.pause', () => pause()) : null;
-    el.panelBtn = U.iconBtn('panel', 'game.info', () => panel(!G.open), 'panel-btn');
+    el.panelBtn = U.iconBtn(hooks.chat ? 'chat' : 'panel', 'game.info', () => panel(!G.open), 'panel-btn' + (hooks.chat ? '' : '.info'));
     el.count = h('div.count', { 'aria-live': 'assertive' });
     el.use = h('button.use', { type: 'button', ta: 'game.use' }, el.useIcon = h('span.use-i'), h('kbd', { text: 'Space' }));
     el.tip = h('div.use-tip', { role: 'status', hidden: true });
@@ -117,7 +117,7 @@
     S.bgm(false); G = null;
   }
 
-  function panel(on) { G.open = on; G.el.side.hidden = !on; G.el.panelBtn.setAttribute('aria-expanded', on); G.el.side.parentNode.classList.toggle('with-side', on); if (on && G.hooks.onPanel) G.hooks.onPanel(); }
+  function panel(on) { G.open = on; G.el.side.hidden = !on; G.el.panelBtn.setAttribute('aria-expanded', on); G.el.side.parentNode.classList.toggle('with-side', on); if (on) { hud(); if (G.hooks.onPanel) G.hooks.onPanel(); } }
 
   function buildBoard() {
     G.cards = G.view.players.map(p => {
@@ -143,7 +143,7 @@
     const key = list.join() + '|' + fit, moved = G.shown.rank !== key, slide = moved && G.shown.rank && !G.render.opts.reduce;
     const els = G.cards.map(c => [c.chip].concat(G.open ? c.el : [])).flat(), old = slide ? els.map(e => e.getBoundingClientRect()) : null;
     list.forEach((i, k) => {
-      const c = G.cards[i], no = String(1 + list.filter(j => n(j) > n(i)).length); put('r' + i, c.rk, no); put('q' + i, c.crk, no);
+      const c = G.cards[i], no = String(1 + list.filter(j => n(j) > n(i)).length); if (G.open) put('r' + i, c.rk, no); put('q' + i, c.crk, no);
       const say = no + ' ' + nameOf(G.view.players[i]) + ' ' + n(i); if (G.shown['l' + i] !== say) { G.shown['l' + i] = say; c.chip.setAttribute('aria-label', say); }
       if (moved) { c.at = k; c.el.style.order = c.chip.style.order = k; c.chip.hidden = !show(k); }
     });
@@ -223,10 +223,19 @@
     G.inp = { x: Math.round(x * 200) / 200, y: Math.round(y * 200) / 200 };
   }
 
+  /** 裝置跟不上時自動降一級畫面解析度，操作保持順暢；切到背景的長停頓不算 */
+  function smooth(gap) {
+    if (gap > 250 || G.session.paused || G.view.phase !== 'playing') return;
+    G.lag = (G.lag || 16) * 0.97 + gap * 0.03; G.calm = (G.calm || 0) + gap;
+    if (G.calm < 2000 || G.lag < 26) return;
+    const o = G.render.opts, next = [1.5, 1.25, 1].find(v => v < Math.min(o.dpr, root.devicePixelRatio || 1) - 0.01);
+    if (next) { o.dpr = next; G.calm = 0; G.lag = 16; }
+  }
   function frame(now) {
     if (!G) return;
     G.raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.1, G.last ? (now - G.last) / 1000 : 0.016); G.last = now;
+    const gap = G.last ? now - G.last : 16, dt = Math.min(0.1, gap / 1000); G.last = now;
+    smooth(gap);
     const s = G.session, v = G.view;
     if (s.me >= 0) { readInput(dt); s.send(G.inp); }
     const events = s.update(dt);
@@ -266,11 +275,14 @@
     if (G.shown.st !== key) { G.shown.st = key; U.setText(e.status, key); }
     const top = Math.max(...v.players.map(p => p.painted));
     v.players.forEach((p, i) => {
-      const c = G.cards[i], st = p.gone ? 'pl.gone' : s.offline && s.offline(p.slot) ? 'pl.dc' : p.stun > 0 ? 'pl.stun' : p.frozen > 0 ? 'pl.frozen' : p.bubble > 0 ? 'pl.bubble' : p.slot === s.me ? 'pl.you' : p.kind === 'ai' ? 'lv.' + p.level : 'pl.play';
-      put('n' + i, c.nm, nameOf(p)); put('a' + i, c.a, String(area(p.painted))); put('c' + i, c.ca, String(area(p.painted)));
+      const c = G.cards[i]; put('c' + i, c.ca, String(area(p.painted)));
+      c.chip.classList.toggle('on', s.me < 0 && G.follow === i); c.chip.classList.toggle('gone', p.gone);
+      if (!G.open) return;      /* 資訊欄收起時不更新裡面的卡片 */
+      const st = p.gone ? 'pl.gone' : s.offline && s.offline(p.slot) ? 'pl.dc' : p.stun > 0 ? 'pl.stun' : p.frozen > 0 ? 'pl.frozen' : p.bubble > 0 ? 'pl.bubble' : p.slot === s.me ? 'pl.you' : p.kind === 'ai' ? 'lv.' + p.level : 'pl.play';
+      put('n' + i, c.nm, nameOf(p)); put('a' + i, c.a, String(area(p.painted)));
       if (G.shown['s' + i] !== st) { G.shown['s' + i] = st; U.setText(c.s, st); }
       if (G.shown['i' + i] !== p.item) { G.shown['i' + i] = p.item; c.it.replaceChildren(...(p.item ? [Art.itemIcon(p.item, 22)] : [])); }
-      c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i); c.chip.classList.toggle('on', s.me < 0 && G.follow === i); c.chip.classList.toggle('gone', p.gone);
+      c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i);
     });
     rank();
   }

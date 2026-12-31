@@ -65,21 +65,52 @@
 
   function create(cv) {
     const c = cv.getContext('2d');
-    let W = 0, H = 0, ts = 40, off = 0;
+    let W = 0, H = 0, ts = 40, off = 0, boxW = 0, boxH = 0, boxAt = 0;
     const cam = { x: 0, y: 0, ready: false };
     const layer = paintLayer();
     let fx = [], shake = 0;
     const flying = new Map();     /* 換色彈在兩次同步之間的平滑位置 */
-    const o = { reduce: false, left: 0, zoom: 1, corner: [0, 0], top: 0 };
+    const o = { reduce: false, left: 0, zoom: 1, corner: [0, 0], top: 0, dpr: 2 };
+    /* 同樣大小、同樣造型的道具與障礙物只畫一次，之後直接貼圖 */
+    const cache = new Map(); let D = 1, cacheTs = 0, font = '';
+    const widths = new Map(), land = { cv: document.createElement('canvas'), key: '', x: 0, y: 0 }, MARGIN = 3;
+    /** 貼上快取的小圖：(l,t) 是原點左方與上方的留白，w、h 是整張大小；縮放途中尺寸一直變，就直接畫 */
+    function stick(key, X, Y, w, h, l, t, paint) {
+      if (cacheTs !== ts) { c.save(); c.translate(X, Y); paint(c); c.restore(); return; }
+      let e = cache.get(key);
+      if (!e) { e = document.createElement('canvas'); e.width = Math.ceil(w * D); e.height = Math.ceil(h * D); const g = e.getContext('2d'); g.scale(D, D); g.translate(l, t); paint(g); cache.set(key, e); }
+      c.drawImage(e, Math.round((X - l) * D) / D, Math.round((Y - t) * D) / D, e.width / D, e.height / D);
+    }
+    const drawItem = (k, X, Y, s) => stick(k + Math.round(s * 4), X, Y, s * 1.5, s * 1.5, s * 0.75, s * 0.75, g => Art.item(g, k, 0, 0, s));
+    const drawBlock = (map, q) => { const r = q.r * ts; stick(map + q.id % 12 + '|' + q.r, sx(q.x), sy(q.y), r * 3.2 + ts * 0.4, r * 4.6 + ts * 0.4, r * 1.6, r * 3.2, g => Scene.block(g, map, 0, 0, r, q.id % 12, ts)); };
+    /** 地面畫在比畫面大一圈的底圖上，鏡頭走出範圍才重畫 */
+    function floor(map) {
+      const m = MARGIN * ts, w = W + m * 2, h = H + m * 2, key = [map, ts, W, H, D, off].join();
+      const still = cacheTs === ts;
+      if (!still) return false;
+      if (land.key !== key || Math.abs(cam.x - land.x) > MARGIN - 0.6 || Math.abs(cam.y - land.y) * FLAT > MARGIN - 0.6) {
+        const pw = Math.ceil(w * D), ph = Math.ceil(h * D); if (land.cv.width !== pw || land.cv.height !== ph) { land.cv.width = pw; land.cv.height = ph; }
+        land.key = key; land.x = cam.x; land.y = cam.y;
+        const g = land.cv.getContext('2d'), nx = x => (x - land.x) * ts + W / 2 + off + m, ny = y => (y - land.y) * ts * FLAT + H / 2 + m;
+        g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = Scene.get(map).ground; g.fillRect(0, 0, w + 1, h + 1);
+        Scene.ground(g, map, { sx: nx, sy: ny, ts, x0: Math.floor(land.x - (W / 2 + off) / ts - MARGIN) - 1, x1: Math.ceil(land.x + (W / 2 - off) / ts + MARGIN) + 1, y0: Math.floor(land.y - (H / 2 / ts + MARGIN) / FLAT) - 1, y1: Math.ceil(land.y + (H / 2 / ts + MARGIN) / FLAT) + 2 });
+      }
+      c.drawImage(land.cv, Math.round(((land.x - cam.x) * ts - m) * D) / D, Math.round(((land.y - cam.y) * ts * FLAT - m) * D) / D, land.cv.width / D, land.cv.height / D);
+      return true;
+    }
     let zoom = 0;     /* left：左側資訊欄占的寬度，鏡頭往右讓開 */
 
     function resize() {
-      const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, root.devicePixelRatio || 1);
+      /* 量尺寸會強迫瀏覽器重新排版，每 0.2 秒量一次就夠 */
+      const now = performance.now(); if (!boxW || now - boxAt > 200) { boxAt = now; boxW = cv.clientWidth; boxH = cv.clientHeight; }
+      const w = boxW, h = boxH, d = Math.min(o.dpr, root.devicePixelRatio || 1);
       if (!w || !h) return;
       const bw = Math.round(w * d), bh = Math.round(h * d);
       if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
       W = w; H = h; c.setTransform(d, 0, 0, d, 0, 0);
-      ts = Math.max(24, Math.sqrt(W * H / (FLAT * VIEW_TILES))) * zoom;
+      const was = ts, wasD = D; D = d; ts = Math.max(24, Math.sqrt(W * H / (FLAT * VIEW_TILES))) * zoom;
+      /* 大小連續兩格沒變才開始用快取 */
+      if (ts !== was || D !== wasD) { cache.clear(); cacheTs = 0; } else cacheTs = ts;
     }
     const sx = x => (x - cam.x) * ts + W / 2 + off, sy = y => (y - cam.y) * ts * FLAT + H / 2;
 
@@ -101,17 +132,17 @@
       } else if (e.t === 'burst') fx.push({ k: 'burst', x: e.x, y: e.y, t: 0, d: 0.5, team: view.players[e.by].team });
       else if (e.t === 'pick') fx.push({ k: 'pop', p: e.p, t: 0, d: 0.6, item: e.k });
     }
-    function reset() { fx = []; flying.clear(); shake = 0; cam.ready = false; layer.reset(); }
+    function reset() { boxW = 0; fx = []; flying.clear(); shake = 0; cam.ready = false; layer.reset(); }
 
     /** view：遊戲狀態；me：自己的席位（觀戰為 -1）；follow：鏡頭跟隨的席位 */
     function draw(view, me, follow, time, dt, nameOf) {
-      zoom = zoom && !o.reduce ? zoom + (o.zoom - zoom) * (1 - Math.exp(-dt * 12)) : o.zoom;
+      zoom = zoom && !o.reduce && Math.abs(o.zoom - zoom) > 0.003 ? zoom + (o.zoom - zoom) * (1 - Math.exp(-dt * 12)) : o.zoom;
       resize();
       if (!W) return;
       const f = view.players[follow] || view.players[0];
       if (!cam.ready || Math.hypot(f.rx - cam.x, f.ry - cam.y) > 14) { cam.x = f.rx; cam.y = f.ry; cam.ready = true; }
       const k = 1 - Math.exp(-dt * 9); cam.x += (f.rx - cam.x) * k; cam.y += (f.ry - cam.y) * k;
-      off += (o.left / 2 - off) * (o.reduce ? 1 : k);
+      off += (o.left / 2 - off) * (o.reduce || Math.abs(o.left / 2 - off) < 0.5 ? 1 : k);
       shake = Math.max(0, shake - dt);
       c.save();
       if (shake) c.translate(Math.sin(time * 90) * shake * 14, Math.cos(time * 70) * shake * 10);
@@ -119,7 +150,9 @@
       const x0 = Math.floor(cam.x - (W / 2 + off) / ts) - 1, x1 = Math.ceil(cam.x + (W / 2 - off) / ts) + 1;
       const y0 = Math.floor(cam.y - H / 2 / ts / FLAT) - 1, y1 = Math.ceil(cam.y + H / 2 / ts / FLAT) + 2;
 
-      Scene.ground(c, view.map, { sx, sy, ts, x0, x1, y0, y1 });
+      if (!floor(view.map)) Scene.ground(c, view.map, { sx, sy, ts, x0, x1, y0, y1 });
+      /* 畫面外的角色與物件不用畫 */
+      const seen = (x, y, m) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m + 1;
 
       /* 顏料：先畫深色厚度，再畫表面 */
       const st = view.canvas.strokes; layer.sync(st);
@@ -150,12 +183,6 @@
         c.save(); c.globalAlpha = 0.4; c.fillStyle = T.light; c.beginPath(); c.ellipse(X, Y, q * k, q * k * FLAT, 0, 0, 7); c.fill(); c.globalAlpha = 1;
         c.lineWidth = 6; c.strokeStyle = '#fff'; c.beginPath(); c.ellipse(X, Y, q, q * FLAT, 0, 0, 7); c.stroke(); c.lineWidth = 3; c.setLineDash([10, 7]); c.strokeStyle = T.deep; c.stroke(); c.restore();
       }
-      if (mine && !mine.gone && mine.item === 'raid') {
-        c.save(); c.lineWidth = 3; c.setLineDash([12, 9]); c.lineDashOffset = -time * 18; c.beginPath();
-        for (let i = 0; i < R.RAID_N; i++) { const d = R.RAID_FROM + i * R.RAID_GAP, X = sx(mine.rx + mine.fx * d), Y = sy(mine.ry + mine.fy * d), q = R.RAID_R * ts; c.moveTo(X + q, Y); c.ellipse(X, Y, q, q * FLAT, 0, 0, 7); }
-        c.strokeStyle = 'rgba(58,38,54,.5)'; c.stroke(); c.lineDashOffset += 3; c.strokeStyle = '#fff'; c.stroke(); c.restore();
-      }
-
       /* 拿著彈跳球時，用虛線預覽前 1.2 秒的反彈路線 */
       if (mine && !mine.gone && mine.item === 'ball') {
         const b = { x: mine.rx, y: mine.ry, dx: mine.fx, dy: mine.fy, team: mine.team };
@@ -174,13 +201,13 @@
 
       /* 由遠到近畫障礙物、道具、角色 */
       const list = [];
-      for (let cy = Math.floor(y0 / R.CHUNK); cy <= Math.floor(y1 / R.CHUNK); cy++) for (let cx = Math.floor(x0 / R.CHUNK); cx <= Math.floor(x1 / R.CHUNK); cx++) for (const q of R.rocksIn(view, cx, cy)) list.push({ y: q.y, d: () => Scene.block(c, view.map, sx(q.x), sy(q.y), q.r * ts, q.id, ts) });
-      for (const i of view.items) list.push({ y: i.y, d: () => {
+      for (let cy = Math.floor(y0 / R.CHUNK); cy <= Math.floor(y1 / R.CHUNK); cy++) for (let cx = Math.floor(x0 / R.CHUNK); cx <= Math.floor(x1 / R.CHUNK); cx++) for (const q of R.rocksIn(view, cx, cy)) list.push({ y: q.y, d: () => drawBlock(view.map, q) });
+      for (const i of view.items) if (seen(i.x, i.y, 1)) list.push({ y: i.y, d: () => {
         const X = sx(i.x), Y = sy(i.y), hop = o.reduce ? 0 : Math.sin(time * 3.2 + i.id) * ts * 0.07;
         const g = o.reduce ? 0.62 : 0.6 + Math.sin(time * 4 + i.id) * 0.06;     /* 發亮的底盤，遠遠就看得出可以撿 */
         c.fillStyle = 'rgba(255,244,190,.75)'; c.strokeStyle = '#ffc52e'; c.lineWidth = Math.max(2, ts * 0.06); c.beginPath(); c.ellipse(X, Y + ts * 0.1, ts * g, ts * g * 0.62, 0, 0, 7); c.fill(); c.stroke();
         c.fillStyle = 'rgba(58,38,54,.25)'; c.beginPath(); c.ellipse(X, Y + ts * 0.12, ts * 0.3, ts * 0.13, 0, 0, 7); c.fill();
-        Art.item(c, i.k, X, Y - ts * 0.32 - hop, ts * 1.02);
+        drawItem(i.k, X, Y - ts * 0.32 - hop, ts * 1.02);
       } });
       /* 泡泡陷阱：自己隊的清楚，對手的比較淡，要留意才看得到 */
       const side = mine ? mine.team : -1;
@@ -204,13 +231,13 @@
           Art.item(c, 'shot', X, Y - ts * 1.1, ts * 0.95);
         } });
       }
-      for (const t of view.traps) list.push({ y: t.y, d: () => {
+      for (const t of view.traps) if (seen(t.x, t.y, 1)) list.push({ y: t.y, d: () => {
         const X = sx(t.x), Y = sy(t.y), q = ts * (0.4 + (o.reduce ? 0 : Math.sin(time * 2.6 + t.id) * 0.02));
         c.save(); c.globalAlpha = side < 0 || t.team === side ? 1 : 0.5;
         c.fillStyle = 'rgba(58,38,54,.2)'; c.beginPath(); c.ellipse(X, Y + ts * 0.1, q, q * 0.45, 0, 0, 7); c.fill();
         Art.bubble(c, X, Y - q * 0.7, q, Art.TEAM[t.team].main); c.restore();
       } });
-      for (const p of view.players) if (!p.gone) list.push({ y: p.ry, d: () => {
+      for (const p of view.players) if (!p.gone && seen(p.rx, p.ry, 2)) list.push({ y: p.ry, d: () => {
         const big = p.giant > 0 ? 1.6 : 1; p.rs = p.rs && !o.reduce ? p.rs + (big - p.rs) * (1 - Math.exp(-dt * 10)) : big;     /* 變大變小有過程 */
         const up = p.bubble > 0 ? ts * (0.3 + (o.reduce ? 0 : Math.sin(time * 5) * 0.06)) : 0;
         const X = sx(p.rx), Y = sy(p.ry) + ts * 0.18 - up, moving = !p.bubble && Math.hypot(p.vx, p.vy) > 0.3;
@@ -235,11 +262,11 @@
       if (!o.reduce) Scene.air(c, view.map, time, W, H, cam, ts);
 
       /* 名牌 */
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.max(12, Math.min(15, ts * 0.32)) + 'px ' + getComputedStyle(cv).fontFamily;
-      if (nameOf) for (const p of view.players) if (!p.gone) {
-        const X = sx(p.rx), Y = sy(p.ry) + ts * 0.62, s = nameOf(p), w = c.measureText(s).width + 14;
-        c.fillStyle = p.slot === me ? '#fff8ea' : Art.TEAM[p.team].deep; c.beginPath(); c.roundRect(X - w / 2, Y - 10, w, 20, 9); c.fill();
-        c.fillStyle = p.slot === me ? Art.INK : '#fff'; c.fillText(s, X, Y + 1);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.max(12, Math.min(15, ts * 0.32)) + 'px ' + (font = font || getComputedStyle(cv).fontFamily);
+      if (nameOf) for (const p of view.players) if (!p.gone && seen(p.rx, p.ry, 3)) {
+        const X = sx(p.rx), Y = sy(p.ry) + ts * 0.62, s = nameOf(p), wk = s + c.font; let w = widths.get(wk); if (!w) widths.set(wk, w = c.measureText(s).width + 14);
+        c.fillStyle = p.slot === me ? '#fff8ea' : Art.TEAM[p.team].flag; c.beginPath(); c.roundRect(X - w / 2, Y - 10, w, 20, 9); c.fill(); c.strokeStyle = Art.TEAM[p.team].deep; c.lineWidth = 1.5; c.stroke();
+        c.fillStyle = Art.INK; c.fillText(s, X, Y + 1);
       }
       c.restore();
       edges(view, f);
@@ -251,10 +278,10 @@
       const top = Math.max(o.top, Math.min(118, H * 0.2)), bottom = H > 560 ? 150 : 40, side = 34;
       const out = [];
       const add = (x, y, draw) => { const X = sx(x), Y = sy(y); if (X < o.left || Y < 0 || X > W || Y > H) out.push({ X, Y, dist: Math.hypot(x - f.rx, y - f.ry), draw }); };
-      for (const p of view.players) if (!p.gone && p.team !== f.team) add(p.rx, p.ry, (x, y) => Art.monster(c, x, y + 13, 26, p.look, p.team, { t: 1 }));
+      for (const p of view.players) if (!p.gone && p.team !== f.team) add(p.rx, p.ry, (x, y) => stick('m' + p.look + p.team, x, y, 44, 48, 22, 32, g => Art.monster(g, 0, 13, 26, p.look, p.team, { t: 1 })));
       out.sort((a, b) => a.dist - b.dist); out.length = Math.min(out.length, 2);
       const it = view.items.slice().sort((a, b) => Math.hypot(a.x - f.rx, a.y - f.ry) - Math.hypot(b.x - f.rx, b.y - f.ry))[0];
-      if (it && !f.item) add(it.x, it.y, (x, y) => Art.item(c, it.k, x, y, 24));
+      if (it && !f.item) add(it.x, it.y, (x, y) => drawItem(it.k, x, y, 24));
       const cx = (W + o.left) / 2, cy = (top + H - bottom) / 2, hw = (W - o.left) / 2 - side, hh = (H - top - bottom) / 2 - side / 2;
       const used = [];
       for (const e of out) {
@@ -264,11 +291,10 @@
         if (x > W - o.corner[0] - 24 && y < o.corner[1] + 24) y = o.corner[1] + 24;
         while (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 42)) y += 43;
         used.push([x, y]);
-        c.save(); c.translate(x, y);
-        c.fillStyle = '#fff8ea'; c.strokeStyle = Art.INK; c.lineWidth = 2.5;
-        c.save(); c.rotate(a); c.beginPath(); c.moveTo(29, 0); c.lineTo(17, -9); c.lineTo(17, 9); c.closePath(); c.fillStyle = Art.INK; c.fill(); c.restore();
-        c.beginPath(); c.arc(0, 0, 19, 0, 7); c.fillStyle = '#fff8ea'; c.fill(); c.stroke();
-        e.draw(0, 0);
+        c.save(); c.fillStyle = '#fff8ea'; c.strokeStyle = Art.INK; c.lineWidth = 2.5;
+        c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(29, 0); c.lineTo(17, -9); c.lineTo(17, 9); c.closePath(); c.fillStyle = Art.INK; c.fill(); c.restore();
+        c.beginPath(); c.arc(x, y, 19, 0, 7); c.fillStyle = '#fff8ea'; c.fill(); c.stroke();
+        e.draw(x, y);
         c.restore();
       }
     }
@@ -306,11 +332,13 @@
     }
     return e;
   }
+  const dots = new Map();
+  const dot = k => { let e = dots.get(k); if (!e) dots.set(k, e = Art.canvas(16, (c, s) => Art.item(c, k, s / 2, s / 2, 11))); return e; };
   /** 視野框、道具、玩家頭像；center 是跟隨的玩家（整張總覽時為 null） */
   function marks(c, view, center, X, Y, k, w, h, box) {
     const scene = Scene.get(view.map);
     if (center && box) { c.strokeStyle = scene.dark ? 'rgba(255,255,255,.75)' : 'rgba(58,38,54,.5)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(X(px(center)) - box.w * k / 2, Y(py(center)) - box.h * k / 2, box.w * k, box.h * k, 5); c.stroke(); }
-    if (center) for (const it of view.items) { const x = X(it.x), y = Y(it.y); if (x > 4 && y > 4 && x < w - 4 && y < h - 4) { c.fillStyle = '#ffd34d'; c.strokeStyle = Art.INK; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.stroke(); Art.item(c, it.k, x, y, 11); } }
+    if (center) for (const it of view.items) { const x = X(it.x), y = Y(it.y); if (x > 4 && y > 4 && x < w - 4 && y < h - 4) { c.fillStyle = '#ffd34d'; c.strokeStyle = Art.INK; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.stroke(); c.drawImage(dot(it.k), x - 8, y - 8, 16, 16); } }
     /* 玩家：小怪獸頭像，自己最大、有白圈；超出範圍的貼在邊緣 */
     const list = view.players.filter(p => !p.gone).sort((a, b) => (center && a.slot === center.slot) - (center && b.slot === center.slot) || py(a) - py(b));
     for (const p of list) {
@@ -319,7 +347,7 @@
     }
   }
 
-  /** 對局中的小地圖：底圖約每 0.12 秒只補上新顏料，每一格再依角色位置平移並畫上頭像，所以移動是連續的 */
+  /** 對局中的小地圖：底圖約每 0.18 秒只補上新顏料，每一格再依角色位置平移並畫上頭像，所以移動是連續的 */
   function radar(cv) {
     const layer = paintLayer(8), base = document.createElement('canvas'), b = base.getContext('2d'), PAD = 5;
     let at = null, age = 0, lw = 0, lh = 0, sizeT = 0;
@@ -344,7 +372,7 @@
       const w = lw, h = lh; if (!w) return;
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); at = null; }
       const cx = px(center), cy = py(center), k = Math.min(w, h) / range; age += dt;
-      if (!at || age > 0.12 || at.d !== d || k < at.k * 0.9 || k > at.k * 1.1 || Math.hypot(cx - at.cx, cy - at.cy) > PAD * 0.8) rebuild(view, cx, cy, k, w, h, d);
+      if (!at || age > 0.18 || at.d !== d || k < at.k * 0.9 || k > at.k * 1.1 || Math.hypot(cx - at.cx, cy - at.cy) > PAD * 0.8) rebuild(view, cx, cy, k, w, h, d);
       const z = k / at.k; c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = Scene.get(view.map).ground; c.fillRect(0, 0, w, h);
       c.drawImage(base, 0, 0, at.bw * d, at.bh * d, w / 2 + (at.cx - cx) * k - at.bw * z / 2, h / 2 + (at.cy - cy) * k - at.bh * z / 2, at.bw * z, at.bh * z);
       marks(c, view, center, x => (x - cx) * k + w / 2, y => (y - cy) * k + h / 2, k, w, h, box);

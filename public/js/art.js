@@ -2,11 +2,12 @@
 (function (root) {
   'use strict';
 
+  /* flag：色塊與名牌的底色，和顏料同色系，上面配深色字 */
   const TEAM = [
-    { main: '#f07f3c', light: '#ffa765', dark: '#b9521c', deep: '#8a3a10' },
-    { main: '#22a39b', light: '#58ccc2', dark: '#0f7570', deep: '#07524f' },
-    { main: '#9166d9', light: '#bd9bf3', dark: '#6440a6', deep: '#472a80' },
-    { main: '#eebd2a', light: '#ffdf77', dark: '#ae8110', deep: '#755200' }
+    { main: '#f07f3c', flag: '#f07f3c', light: '#ffa765', dark: '#b9521c', deep: '#8a3a10' },
+    { main: '#22a39b', flag: '#22a39b', light: '#58ccc2', dark: '#0f7570', deep: '#07524f' },
+    { main: '#9166d9', flag: '#ab8aea', light: '#bd9bf3', dark: '#6440a6', deep: '#472a80' },
+    { main: '#eebd2a', flag: '#eebd2a', light: '#ffdf77', dark: '#ae8110', deep: '#755200' }
   ];
   const LOOKS = ['bean', 'horn', 'antenna', 'spike', 'ears', 'leaf', 'cyclops', 'tuft'];
   const CREAM = '#fff3dc', INK = '#3a2636';
@@ -191,6 +192,7 @@
     globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
     back: svg('<path d="M14.5 5l-7 7 7 7"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    chat: svg('<path d="M5 5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4.5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>'),
     pause: svg('<path d="M8.5 6v12M15.5 6v12"/>'), panel: svg('<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 5v14"/>'),
     swap: svg('<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), lock: svg('<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/>'),
     eye: svg('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'), send: svg('<path d="M4 12l16-7-6 15-3-6.5z"/>'),
