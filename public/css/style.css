@@ -426,3 +426,15 @@ body[data-screen=home] .sc-track.h { display: none; }
 .res-list em.you { background: var(--red, #d94f30); display: inline-block; }
 .hero-names { display: inline-flex; flex-direction: column; line-height: 1.25; }
 .hero-names small { color: var(--soft); font-size: 12px; font-weight: 700; }
+
+/* 房間排版：座位兩列等高（空位不再忽高忽低）、平板直向座位區限寬置中、手機橫向房間兩欄 */
+.seats { grid-auto-rows: 1fr; }
+.seat.none .seat-b { min-height: 0; height: 100%; }
+@media (min-width: 700px) and (max-width: 820px) and (orientation: portrait) {
+  .r-seats { max-width: 660px; width: 100%; margin-inline: auto; }
+  .seat-pic canvas { width: min(100%, 110px) !important; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .room-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding-bottom: 76px; }
+  .seats { gap: 6px; } .seat-b b { font-size: 13px; } .seat-b small { font-size: 11px; }
+}
