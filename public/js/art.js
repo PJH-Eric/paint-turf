@@ -1,0 +1,148 @@
+/* ===== art.js — 黏土小怪獸、道具與圖示（全部程式繪製，沒有外部圖檔） ===== */
+(function (root) {
+  'use strict';
+
+  const TEAM = [
+    { main: '#f07f3c', light: '#ffa765', dark: '#b9521c', deep: '#8a3a10' },
+    { main: '#22a39b', light: '#58ccc2', dark: '#0f7570', deep: '#07524f' }
+  ];
+  const LOOKS = ['bean', 'horn', 'antenna', 'spike', 'ears', 'leaf', 'cyclops', 'tuft'];
+  const CREAM = '#fff3dc', INK = '#3a2636';
+
+  function ell(c, x, y, rx, ry, fill, rot) { c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
+
+  /**
+   * 腳底在 (x, y)，s 是身高（像素）。
+   * o: { fx 朝向, walk 走路相位(0 表示站著), stun, frozen, immune, t 時間, happy }
+   */
+  function monster(c, x, y, s, look, team, o) {
+    o = o || {};
+    const col = TEAM[team] || TEAM[0];
+    const w = s * 0.42, walk = o.walk || 0;
+    const bob = walk ? Math.abs(Math.sin(walk)) * s * 0.07 : Math.sin((o.t || 0) * 2.4) * s * 0.012;
+    const sq = walk ? 1 + Math.sin(walk * 2) * 0.04 : 1;
+    const fx = Math.max(-1, Math.min(1, o.fx || 0));
+    c.save();
+    c.translate(x, y);
+    ell(c, 0, 0, w * 0.95, w * 0.4, 'rgba(58,38,54,.26)');
+    /* 腳 */
+    for (const d of [-1, 1]) {
+      const lift = walk ? Math.max(0, Math.sin(walk + (d > 0 ? Math.PI : 0))) * s * 0.1 : 0;
+      ell(c, d * w * 0.45 + fx * 2, -s * 0.05 - lift, w * 0.32, s * 0.075, col.dark);
+    }
+    c.translate(0, -s * 0.07 - bob);
+    if (o.stun) c.rotate(Math.sin((o.t || 0) * 16) * 0.12);
+    const H = s * 0.8 * sq, W = w / sq;
+
+    /* 身體後面的配件 */
+    if (look === 'horn') for (const d of [-1, 1]) {
+      c.beginPath(); c.moveTo(d * W * 0.35, -H * 0.88); c.quadraticCurveTo(d * W * 0.95, -H * 1.0, d * W * 0.85, -H * 1.24); c.quadraticCurveTo(d * W * 1.2, -H * 0.92, d * W * 0.72, -H * 0.72); c.fillStyle = CREAM; c.fill();
+    }
+    if (look === 'ears') for (const d of [-1, 1]) { ell(c, d * W * 0.52, -H * 1.08, W * 0.24, H * 0.24, col.dark, d * 0.25); ell(c, d * W * 0.52, -H * 1.06, W * 0.12, H * 0.15, CREAM, d * 0.25); }
+    if (look === 'antenna') for (const d of [-1, 1]) {
+      c.strokeStyle = col.dark; c.lineWidth = s * 0.045; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(d * W * 0.25, -H * 0.92); c.quadraticCurveTo(d * W * 0.3, -H * 1.2, d * W * 0.62, -H * 1.22); c.stroke();
+      ell(c, d * W * 0.66, -H * 1.22, s * 0.055, s * 0.055, CREAM);
+    }
+    if (look === 'spike') for (let i = -2; i <= 2; i++) {
+      const a = i * 0.42, bx = Math.sin(a) * W * 0.86, by = -H * 0.5 - Math.cos(a) * H * 0.46;
+      c.save(); c.translate(bx, by); c.rotate(a); c.beginPath(); c.moveTo(-W * 0.2, 4); c.lineTo(0, -H * 0.2); c.lineTo(W * 0.2, 4); c.fillStyle = CREAM; c.fill(); c.restore();
+    }
+    if (look === 'leaf') {
+      c.strokeStyle = '#5d8a3a'; c.lineWidth = s * 0.05; c.beginPath(); c.moveTo(0, -H * 0.9); c.lineTo(0, -H * 1.14); c.stroke();
+      ell(c, -W * 0.3, -H * 1.18, W * 0.32, H * 0.09, '#7fb04d', 0.4); ell(c, W * 0.3, -H * 1.2, W * 0.32, H * 0.09, '#93c35c', -0.4);
+    }
+    if (look === 'tuft') for (let i = -1; i <= 1; i++) ell(c, i * W * 0.26, -H * (1.04 - Math.abs(i) * 0.03), W * 0.17, H * 0.17, col.dark, i * 0.4);
+
+    /* 身體：不對稱一點才像手捏的 */
+    c.beginPath();
+    c.moveTo(-W, -H * 0.28);
+    c.bezierCurveTo(-W * 1.02, -H * 0.86, -W * 0.62, -H * 1.02, W * 0.04, -H);
+    c.bezierCurveTo(W * 0.68, -H * 0.98, W * 0.98, -H * 0.76, W, -H * 0.3);
+    c.bezierCurveTo(W * 1.02, H * 0.06, -W * 1.02, H * 0.06, -W, -H * 0.28);
+    const g = c.createRadialGradient(-W * 0.35, -H * 0.72, W * 0.1, 0, -H * 0.45, W * 1.5);
+    g.addColorStop(0, col.light); g.addColorStop(0.55, col.main); g.addColorStop(1, col.dark);
+    c.fillStyle = g; c.fill();
+    ell(c, fx * W * 0.12, -H * 0.2, W * 0.55, H * 0.17, 'rgba(255,243,220,.32)');
+    ell(c, -W * 0.45, -H * 0.8, W * 0.17, H * 0.06, 'rgba(255,255,255,.5)', -0.6);
+    /* 指痕 */
+    c.strokeStyle = 'rgba(58,38,54,.13)'; c.lineWidth = Math.max(1, s * 0.018);
+    c.beginPath(); c.arc(W * 0.6, -H * 0.3, W * 0.2, -0.6, 1.2); c.stroke();
+
+    /* 臉 */
+    const ex = fx * W * 0.24, ey = -H * 0.6, up = (o.fy || 0) < -0.7;
+    if (o.stun) {
+      c.strokeStyle = INK; c.lineWidth = s * 0.035; c.lineCap = 'round';
+      for (const d of [-1, 1]) for (const k of [-1, 1]) { c.beginPath(); c.moveTo(ex + d * W * 0.32 - W * 0.12, ey - k * W * 0.12); c.lineTo(ex + d * W * 0.32 + W * 0.12, ey + k * W * 0.12); c.stroke(); }
+    } else if (!up) {
+      const eyes = look === 'cyclops' ? [[0, W * 0.34]] : [[-W * 0.31, W * 0.2], [W * 0.31, W * 0.2]];
+      const blink = ((o.t || 0) + LOOKS.indexOf(look) * 0.7) % 3.7 < 0.12;
+      for (const [dx, r] of eyes) {
+        if (blink) { ell(c, ex + dx, ey, r, r * 0.16, INK); continue; }
+        ell(c, ex + dx, ey, r, r * 1.12, '#fffaf0');
+        ell(c, ex + dx + fx * r * 0.35, ey + r * 0.12, r * 0.56, r * 0.62, INK);
+        ell(c, ex + dx + fx * r * 0.35 - r * 0.18, ey - r * 0.12, r * 0.18, r * 0.18, '#fff');
+      }
+    }
+    if (!up) {
+      c.strokeStyle = INK; c.lineWidth = s * 0.03; c.lineCap = 'round'; c.beginPath();
+      if (o.stun) c.arc(ex, -H * 0.27, W * 0.13, Math.PI * 1.1, Math.PI * 1.9); else c.arc(ex, -H * 0.42, W * (o.happy ? 0.24 : 0.17), 0.25, Math.PI - 0.25);
+      c.stroke();
+    }
+    if (o.frozen) {
+      c.fillStyle = 'rgba(190,230,255,.62)'; c.strokeStyle = '#fff'; c.lineWidth = 2;
+      c.beginPath(); c.roundRect(-W * 1.25, -H * 1.18, W * 2.5, H * 1.3, s * 0.12); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(-W * 0.9, -H * 0.9); c.lineTo(-W * 0.4, -H * 1.05); c.stroke();
+    }
+    c.restore();
+    if (o.immune) {
+      c.save(); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = Math.max(1.5, s * 0.035); c.setLineDash([s * 0.12, s * 0.09]); c.lineDashOffset = -(o.t || 0) * 24;
+      c.beginPath(); c.ellipse(x, y - s * 0.42, s * 0.5, s * 0.56, 0, 0, Math.PI * 2); c.stroke(); c.restore();
+    }
+  }
+
+  /** 道具：中心在 (x, y)，直徑約 s */
+  function item(c, k, x, y, s) {
+    c.save(); c.translate(x, y); c.lineCap = 'round'; c.lineJoin = 'round';
+    if (k === 'bomb') {
+      ell(c, 0, s * 0.06, s * 0.38, s * 0.38, '#8d4bb0'); ell(c, -s * 0.12, -s * 0.08, s * 0.11, s * 0.07, 'rgba(255,255,255,.55)', -0.6);
+      ell(c, s * 0.08, s * 0.16, s * 0.1, s * 0.1, '#ffd34d'); ell(c, -s * 0.16, s * 0.2, s * 0.06, s * 0.06, CREAM);
+      c.strokeStyle = INK; c.lineWidth = s * 0.07; c.beginPath(); c.moveTo(s * 0.12, -s * 0.28); c.quadraticCurveTo(s * 0.2, -s * 0.48, s * 0.36, -s * 0.4); c.stroke();
+      ell(c, s * 0.38, -s * 0.4, s * 0.08, s * 0.08, '#ffd34d');
+    } else if (k === 'dash') {
+      c.rotate(-0.35);
+      c.fillStyle = '#e0486e'; c.beginPath(); c.roundRect(-s * 0.42, -s * 0.36, s * 0.84, s * 0.32, s * 0.13); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.roundRect(-s * 0.34, -s * 0.31, s * 0.5, s * 0.08, s * 0.04); c.fill();
+      c.strokeStyle = INK; c.lineWidth = s * 0.07; c.beginPath(); c.moveTo(0, -s * 0.04); c.lineTo(0, s * 0.12); c.stroke();
+      c.fillStyle = '#ffd34d'; c.beginPath(); c.roundRect(-s * 0.08, s * 0.1, s * 0.16, s * 0.34, s * 0.06); c.fill();
+    } else {
+      ell(c, 0, 0, s * 0.4, s * 0.4, '#5aa7e8'); ell(c, -s * 0.14, -s * 0.18, s * 0.1, s * 0.06, 'rgba(255,255,255,.6)', -0.6);
+      c.strokeStyle = '#fff'; c.lineWidth = s * 0.06;
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + Math.PI / 6; c.beginPath(); c.moveTo(Math.cos(a) * s * 0.26, Math.sin(a) * s * 0.26); c.lineTo(-Math.cos(a) * s * 0.26, -Math.sin(a) * s * 0.26); c.stroke(); }
+    }
+    c.restore();
+  }
+
+  /** 建立一張畫好的小 canvas（清單、按鈕用） */
+  function canvas(size, draw, cls) {
+    const el = document.createElement('canvas'), d = Math.min(3, root.devicePixelRatio || 1);
+    el.width = el.height = Math.round(size * d); el.style.width = el.style.height = size + 'px'; el.className = cls || 'art'; el.setAttribute('aria-hidden', 'true');
+    const c = el.getContext('2d'); c.scale(d, d); draw(c, size);
+    return el;
+  }
+  const face = (look, team, size, o) => canvas(size, (c, s) => monster(c, s / 2, s * 0.94, s * 0.78, look, team, Object.assign({ t: 1 }, o)));
+  const itemIcon = (k, size) => canvas(size, (c, s) => item(c, k, s / 2, s / 2, s * 0.92));
+
+  const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const ICON = {
+    gear: svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'),
+    globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
+    back: svg('<path d="M14.5 5l-7 7 7 7"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    pause: svg('<path d="M8.5 6v12M15.5 6v12"/>'), panel: svg('<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 5v14"/>'),
+    swap: svg('<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), lock: svg('<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/>'),
+    eye: svg('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'), send: svg('<path d="M4 12l16-7-6 15-3-6.5z"/>'),
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.6 9.4l6.6-.8z"/></svg>'
+  };
+
+  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, canvas, face, itemIcon, ICON };
+})(typeof self !== 'undefined' ? self : this);

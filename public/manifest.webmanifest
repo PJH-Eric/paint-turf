@@ -1,0 +1,17 @@
+{
+  "name": "顏料搶地盤",
+  "short_name": "顏料搶地盤",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#4a2f47",
+  "theme_color": "#4a2f47",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
