@@ -104,7 +104,7 @@
     if (!list.length) { ui.list.replaceChildren(h('div.empty', {}, Art.face('ears', 1, 84), h('p', { t: 'lobby.none' }))); return; }
     ui.list.replaceChildren(...list.map(r => {
       const open = !r.playing && r.n < r.max;
-      return h('div.room', { role: 'listitem' }, h('div.room-t', {}, h('b', { text: r.name }), h('small', {}, h('span', { t: r.playing ? 'room.playing' : 'room.waiting' }), h('span', { t: 'room.n', v: { n: r.n, max: r.max } }), h('span', { t: 'sec', v: { n: r.time } }), h('span', { t: 'map.' + r.map }), r.ai ? h('span', { t: 'room.ai', v: { n: r.ai } }) : null)),
+      return h('div.room', { role: 'listitem' }, h('div.room-t', {}, h('b', { text: r.name }), h('small', {}, h('span', { t: r.playing ? 'room.playing' : 'room.waiting' }), h('span', { t: 'room.n', v: { n: r.n, max: r.max } }), h('span', { t: 'sec', v: { n: r.time } }), h('span', { t: 'map.' + r.map }), r.teams > 2 ? h('span', { t: 'room.teams', v: { n: r.teams } }) : null, r.ai ? h('span', { t: 'room.ai', v: { n: r.ai } }) : null)),
         open ? U.btn('room.join', () => join(r.id, 'player'), 'main') : null, U.btn('room.watch', () => join(r.id, 'spectator'), 'ghost'));
     }));
   }
@@ -117,7 +117,6 @@
     ui = { seats: h('div.seats'), set: h('div.set'), foot: h('div.room-foot'), specs: h('p.specs'), inv: h('div.row'), name: null, net: h('p.net.warn', { t: 'net.retrying', role: 'status', hidden: Net.status === 'open' }) };
     const st = room.settings, send = o => Net.send({ type: 'settings', set: o });
     ui.fields = {
-      max: U.seg('set.max', [2, 4, 6, 8].map(v => ({ v, t: 'solo.vs', vars: { n: v / 2 } })), room.seats.length, v => send({ max: v })),
       map: U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), st.map, v => send({ map: v })),
       time: U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), st.time, v => send({ time: v })),
       items: U.toggle('solo.items', st.items, v => send({ items: v })), private: U.toggle('set.private', st.private, v => send({ private: v }))
@@ -133,21 +132,30 @@
     if (!room || !ui.seats) return;
     const me = room.you, host = me.host, my = room.seats[me.seat];
     const f = ui.fields, st = room.settings;
-    f.max.set(room.seats.length); f.map.set(st.map); f.time.set(st.time); f.items.set(st.items); f.private.set(st.private);
+     f.map.set(st.map); f.time.set(st.time); f.items.set(st.items); f.private.set(st.private);
     Object.values(f).forEach(x => x.disable(!host));
     const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null;
+    /* 同造型的電腦加上編號，才分得出是哪一隻 */
+    const nameOf = (s, i) => s.name || T('look.' + s.look) + (k => (k ? ' ' + (k + 1) : ''))(room.seats.slice(0, i).filter(o => o.kind === 'ai' && !o.name && o.look === s.look).length);
     const mk = (s, i) => {
-      const mine = i === me.seat, acts = [];
+      const mine = i === me.seat, acts = []; let out = null;
+      const cross = (key, fn, id) => { const b = U.iconBtn('close', key, fn, 'seat-x'); b.dataset.f = id + i; return b; };
       const tag = (key, fn, cls, id) => U.btn(key, fn, 'mini' + (cls ? '.' + cls : ''), { 'data-f': id + i });
+      /* 每個人都能換自己的隊，房主還能幫電腦換 */
       if (mine || (host && s.kind === 'ai')) acts.push(tag('room.swap', () => Net.send({ type: 'team', seat: mine ? undefined : i }), '', 'sw'));
-      if (host && s.kind === 'ai') acts.push(tag('lv.' + s.level, () => Net.send({ type: 'ailevel', seat: i }), '', 'lv'), tag('room.remove', () => Net.send({ type: 'removeai', seat: i }), 'ghost', 'rm'));
-      if (host && s.kind === 'human' && !mine) acts.push(tag('room.kick', () => U.confirm('room.kick', 'room.kickq', 'room.kick', () => Net.send({ type: 'kick', pid: s.pid }), { name: s.name }), 'ghost', 'kk'));
+      if (host && s.kind === 'ai') acts.push(tag('lv.' + s.level, () => Net.send({ type: 'ailevel', seat: i }), '', 'lv')); if (host && s.kind === 'ai') out = cross('room.remove', () => Net.send({ type: 'removeai', seat: i }), 'rm');
+      if (host && s.kind === 'human' && !mine) out = cross('room.kick', () => U.confirm('room.kick', 'room.kickq', 'room.kick', () => Net.send({ type: 'kick', pid: s.pid }), { name: s.name }), 'kk');
       const state = s.kind === 'ai' ? 'pl.ai' : !s.on ? 'pl.dc' : i === room.host ? 'pl.host' : s.ready ? 'pl.ready' : 'pl.wait';
-      return h('div.seat.t' + s.team + (mine ? '.me' : ''), { role: 'listitem' }, Art.face(s.look, s.team, 48), h('div.seat-t', {}, h('b', { text: s.name || T('look.' + s.look) }), h('small', { t: state })), h('div.seat-a', {}, acts));
+      return h('div.seat.t' + s.team + (mine ? '.me' : ''), { role: 'listitem' }, Art.face(s.look, s.team, 48), h('div.seat-t', {}, h('b', { text: nameOf(s, i) }), h('small', { t: state })), out, h('div.seat-a', {}, acts));
     };
     const empty = room.seats.filter(s => s.kind === 'empty').length;
-    ui.seats.replaceChildren(...[0, 1].map(t => h('div.team.t' + t, { role: 'list' }, h('h3', { t: 'team.' + t }), room.seats.map((s, i) => (s.kind !== 'empty' && s.team === t ? mk(s, i) : null)))),
-      h('div.empties', {}, h('span', { t: 'room.empty', v: { n: empty } }), host && empty ? U.btn('room.addai', () => Net.send({ type: 'addai', level: 'normal' }), 'mini', { 'data-f': 'ai' }) : null, me.seat < 0 && empty && !room.playing ? U.btn('room.sit', () => Net.send({ type: 'sit' }), 'mini.main', { 'data-f': 'sit' }) : null));
+    /* 每一隊自己有「加入」和「加電腦」，人數不必平均 */
+    const col = t => {
+      const list = room.seats.map((s, i) => (s.kind !== 'empty' && s.team === t ? mk(s, i) : null)).filter(Boolean);
+      return h('div.team.t' + t, { role: 'list' }, h('h3', {}, h('span', { t: 'team.' + t }), h('i', { text: String(list.length) })), list, room.playing ? null : h('div.team-a', {}, (my ? my.team !== t : empty) ? U.btn('room.here', () => Net.send(my ? { type: 'team', to: t } : { type: 'sit', team: t }), 'mini', { 'data-f': 'jn' + t }) : null, host && empty ? U.btn('room.addai', () => Net.send({ type: 'addai', level: 'normal', team: t }), 'mini.ghost', { 'data-f': 'ai' + t }) : null));
+    };
+    ui.seats.replaceChildren(...[0, 1, 2, 3].map(col),
+      h('div.empties', {}, h('span', { t: 'room.empty', v: { n: empty } }), me.seat < 0 && empty && !room.playing ? U.btn('room.sit', () => Net.send({ type: 'sit' }), 'mini.main', { 'data-f': 'sit' }) : null));
     U.setText(ui.specs, 'room.specs', { n: room.specs.length, names: room.specs.map(s => s.name).join('、') });
     const iv = room.invites || {};
     ui.inv.replaceChildren(...(host ? [U.btn('inv.player', () => share('player'), 'mini', { 'data-f': 'ip' }), U.btn('inv.spec', () => share('spectator'), 'mini', { 'data-f': 'is' }), iv.player || iv.spectator ? U.btn('inv.revoke', () => { Net.send({ type: 'revoke' }); U.toast('inv.revoked'); }, 'mini.ghost', { 'data-f': 'ir' }) : null].filter(Boolean) : []));

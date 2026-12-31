@@ -36,7 +36,7 @@
       if (solid(s, x + dx, y + dy)) continue;
       const v = mark(s, x + dx, y + dy);
       const w = dx || dy ? 0.4 : 1.6;
-      if (v === 1 - team) g += w * steal; else if (v === Rules.EMPTY) g += w;
+      if (v === Rules.EMPTY) g += w; else if (v !== team) g += w * steal;
     }
     return g;
   }
@@ -81,18 +81,11 @@
     if (p.item === 'dash' || p.item === 'giant' || p.item === 'ball') return true;
     /* 陷阱放在自己的地盤，而且附近有對手會來搶 */
     if (p.item === 'trap') return b.held > 5 || (mark(s, Math.floor(p.x), Math.floor(p.y)) === p.team && s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < 7));
-    if (p.item === 'raid') {      /* 前方有對手，或有一大片還不是自己的地 */
-      let g = 0;
-      for (let i = 0; i < Rules.RAID_N; i++) {
-        const d = Rules.RAID_FROM + i * Rules.RAID_GAP, x = p.x + p.fx * d, y = p.y + p.fy * d;
-        if (s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - x, o.y - y) < Rules.RAID_R)) return true;
-        const v = Rules.teamAt(s, x, y); g += v === 1 - p.team ? 2 : v === p.team ? 0 : 1;
-      }
-      return g >= 6 || b.held > 5;
-    }
+    /* 空襲隨機砸在四周：附近有對手就用，等不到也不一直留著 */
+    if (p.item === 'raid') return b.held > 4 || s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < Rules.RAID_FAR);
     if (p.item === 'shot') {      /* 落點圈內有夠多對手的顏料才發射 */
       const X = p.x + p.fx * Rules.SHOT_RANGE, Y = p.y + p.fy * Rules.SHOT_RANGE; let g = 0;
-      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Rules.teamAt(s, X + x, Y + y) === 1 - p.team) g++;
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const v = Rules.teamAt(s, X + x, Y + y); if (v !== p.team && v !== Rules.EMPTY) g++; }
       return g >= 13 || (b.held > 5 && g >= 6) || b.held > 10;
     }
     const r = p.item === 'bomb' ? Rules.BOMB_R : Rules.FREEZE_R;

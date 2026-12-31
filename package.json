@@ -2,7 +2,7 @@
   "name": "paint-turf",
   "version": "1.0.0",
   "private": true,
-  "description": "顏料搶地盤：無限畫布上的 2–8 人塗色對戰",
+  "description": "顏料搶地盤：無限畫布上的 2–16 人塗色對戰",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22 <27"

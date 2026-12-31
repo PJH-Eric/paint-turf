@@ -16,11 +16,10 @@
     f(900, 34); c.textAlign = 'left'; c.fillText(T('title'), 70, 84);
     f(900, 60); c.fillText(T(o.title), 70, 144);
     Art.monster(c, W - 190, 170, 110, o.res.players[Math.max(0, o.me >= 0 ? o.me : o.res.mvp)].look, o.res.players[Math.max(0, o.me >= 0 ? o.me : o.res.mvp)].team, { happy: true, t: 1 });
-    const a = Math.round(o.res.share[0] * 1000) / 1000, bw = W - 140, x0 = 70, y = 200, sp = Math.max(0.24, Math.min(0.76, a)) * bw;
+    const bw = W - 140, x0 = 70, y = 200, low = o.sh.length > 2 ? 0.2 : 0.24, grow = o.sh.map(q => Math.max(low, q.v)), sum = grow.reduce((a, b) => a + b, 0);
     c.save(); c.beginPath(); c.roundRect(x0, y, bw, 96, 30); c.clip();
-    c.fillStyle = Art.TEAM[0].dark; c.fillRect(x0, y, sp, 96); c.fillStyle = Art.TEAM[1].deep; c.fillRect(x0 + sp, y, bw - sp, 96); c.restore();
-    c.fillStyle = '#fff'; f(900, 46); c.fillText(o.pct(a), x0 + 26, y + 38); c.textAlign = 'right'; c.fillText(o.pct(1 - a), x0 + bw - 26, y + 38);
-    f(700, 24); c.fillText(T('team.1'), x0 + bw - 26, y + 76); c.textAlign = 'left'; c.fillText(T('team.0'), x0 + 26, y + 76);
+    let sx = x0; o.sh.forEach((q, i) => { const w = grow[i] / sum * bw; c.fillStyle = Art.TEAM[q.t][q.t ? 'deep' : 'dark']; c.fillRect(sx, y, w + 1, 96); c.fillStyle = '#fff'; c.textAlign = 'left'; f(900, o.sh.length > 2 ? 38 : 46); c.fillText(o.pct(q.v), sx + 24, y + 38); f(700, 24); c.fillText(fit(T('team.' + q.t), w - 34), sx + 24, y + 76); sx += w; });
+    c.restore();
     const mini = document.createElement('canvas'); root.Render.minimap(mini, o.map, { w: bw, h: 420, d: 1 });
     c.save(); c.beginPath(); c.roundRect(x0, 324, bw, 420, 30); c.clip(); c.drawImage(mini, x0, 324); c.restore();
     let ry = 774;

@@ -23,6 +23,10 @@ function inspect() {
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (at !== e && !e.contains(at) && !(top && e.closest('#tools'))) out.push('被蓋住 ' + name(e) + ' ← ' + (at ? at.className || at.tagName : '無'));
   }
+  /* 計分條與名牌不能超出畫面，也不能壓到小地圖和按鈕 */
+  const rects = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(r => r.width);
+  for (const r of rects('.score,.rk')) { if (r.left < 0 || r.right > W) out.push('計分排名超出畫面'); for (const m of rects('.minimap,.hud-tl,.zoom,#tools')) if (r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) out.push('計分排名壓到其他元件'); }
+  for (const e of document.querySelectorAll('.sc,.res-share span')) if (e.scrollWidth > e.clientWidth + 1) out.push('分數被裁 ' + e.textContent);
   /* 英文單字被從中間斷開 */
   for (const e of scope.querySelectorAll('h1 span,h2,h3,button span,button[data-t],b[data-t],small[data-t],p[data-t]')) {
     const n = e.firstChild; if (!n || n.nodeType !== 3 || !e.getClientRects().length) continue;
@@ -41,22 +45,22 @@ async function screens(b, url, w, h, touch, lang) {
   await p.init('window.PT_FAST=1.8;');
   await p.goto(url + '/?lang=' + lang); await look('home');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
-  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.size=4;Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
+  await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.teams="+(w<500?'[1,2,3,4]':'[4,4,4,4]')+";Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
   await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid', 'ball']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
-  check(await p.eval("Game.pct(Game.session.view.result.share[0])===document.querySelector('.r0 b').textContent"), tag + ' 結算數字不符');
+  check(await p.eval("[...document.querySelectorAll('.res-share b')].reduce((a,b)=>a+parseFloat(b.textContent),0).toFixed(1)==='100.0'"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');
   check(!p.requests.some(u => /^ws|health/.test(u)), tag + ' 單機流程出現後端連線');
   await p.tap('home.online'); await p.until("Net.status==='open'"); await sleep(300); await look('lobby'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'cloudflare',configurable:true});Online.relabel()"); check(await p.eval("document.querySelector('.spare').getClientRects().length>0"), '備援提示沒顯示'); await look('lobby-spare'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'render',configurable:true});Online.relabel()");
   await p.tap('lobby.private'); await p.until("App.screen==='room'");
-  await p.eval("Net.send({type:'settings',set:{max:8}});for(let i=0;i<7;i++)Net.send({type:'addai',level:'hard'})"); await p.until("Online.room.seats.every(s=>s.kind!=='empty')"); await look('room');
+  await p.eval("for(let i=0;i<15;i++)Net.send({type:'addai',level:'hard',team:i%4})"); await p.until("Online.room.seats.every(s=>s.kind!=='empty')"); await look('room');
   await p.tap('inv.player'); await p.until("!!document.querySelector('.link')"); await look('invite'); await p.press('Escape');
   p.errors.forEach(e => bad.push(tag + ' JS：' + e)); await p.close();
 }
 
 async function solo(b, url) {
   const p = await b.page({ w: 1024, h: 768 }), F = "Game.session.view"; await p.init('window.PT_FAST=9;'); await p.goto(url + '/?lang=zh-Hant');
-  await p.tap('home.solo'); await p.eval("Store.solo.size=1;Store.solo.level='easy'"); await p.tap('solo.start');
+  await p.tap('home.solo'); await p.eval("Store.solo.teams=[1,1,0,0];Store.solo.level='easy'"); await p.tap('solo.start');
   check(await p.eval("!!document.querySelector('.count span')"), 'solo 沒有倒數'); await p.until(F + ".phase==='playing'");
   const x = await p.eval(F + '.players[0].x'); await p.key('keyDown', 'ArrowDown'); await sleep(700); await p.key('keyUp', 'ArrowDown'); check(await p.eval(F + '.players[0].y>1'), 'solo 鍵盤不能動');
   const Z = 'Store.settings.zoom'; await p.key('keyDown', 'Equal', '+', 187); await p.key('keyUp', 'Equal', '+', 187); check(await p.eval(Z) === 1.2, '＋鍵不能放大'); await p.tap('game.zoomout'); await p.tap('game.zoomout'); check(await p.eval(Z + '<0.9&&' + Z + '>0.8'), '－按鈕不能縮小');
@@ -69,8 +73,8 @@ async function solo(b, url) {
   const space = async () => { await p.cmd('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ', text: ' ', windowsVirtualKeyCode: 32 }); await p.cmd('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Space', key: ' ', windowsVirtualKeyCode: 32 }); };
   for (const k of ['game.zoomin', 'game.zoomout', 'settings']) { await p.tap(k); await sleep(120); if (k === 'settings') { await p.press('Escape'); await sleep(200); } await p.eval(F + ".players[0].item='bomb'"); const z = await p.eval(Z); await space(); await sleep(150); check(await p.eval(F + ".players[0].item===null&&!document.querySelector('.mask')&&" + Z + '===' + z), '按過 ' + k + ' 後空白鍵不只用道具'); }
   await p.eval(Z + '=1;Game.applySettings()');
-  const order = "[...document.querySelectorAll('.card')].sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(c=>c.classList.contains('me')+c.querySelector('.cd-r').textContent).join()";
-  for (const [mine, want] of [[90000, 'true1,false2'], [0, 'false1,true2']]) { await p.eval(F + '.players[0].painted=' + mine + ';' + F + '.players[1].painted=40000'); await sleep(450); const got = await p.eval(order); check(got === want, '資訊欄排名沒有即時變動：' + got); }
+  const order = "[...document.querySelectorAll('.rk:not([hidden])')].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(c=>c.classList.contains('me')+c.querySelector('b').textContent).join()";
+  for (const [mine, want] of [[90000, 'true1,false2'], [0, 'false1,true2']]) { await p.eval(F + '.players[0].painted=' + mine + ';' + F + '.players[1].painted=40000'); await sleep(450); const got = await p.eval(order); check(got === want, '上方排名沒有即時變動：' + got); }
   await p.eval(F + '.players[0].painted=' + F + '.players[1].painted=100');
   await p.eval(F + ".players[0].item='dash'"); await sleep(150); await p.click('.use'); await sleep(100); check(await p.eval(F + '.players[0].dash>0'), 'solo 道具鈕無效');
   await p.press('Escape'); await sleep(100); const t = await p.eval(F + '.timeLeft'); await sleep(500); check(await p.eval(F + '.timeLeft') === t, 'solo 暫停沒停');
@@ -90,15 +94,15 @@ async function solo(b, url) {
   p.errors.forEach(e => bad.push('solo JS：' + e));
 }
 
-/* 兩指同時操作：左手拖曳移動、右手按道具；以及 8 人長局的繪圖耗時 */
+/* 兩指同時操作：左手拖曳移動、右手按道具；以及 16 人長局的繪圖耗時 */
 async function touch(b, url) {
   const p = await b.page({ w: 1024, h: 768, touch: 1 }), V = 'Game.session.view'; await p.goto(url + '/?lang=zh-Hant');
-  await p.eval("Store.solo.size=4;Store.solo.level='hard';Store.solo.map='night';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
+  await p.eval("Store.solo.teams=[4,4,4,4];Store.solo.level='hard';Store.solo.map='night';Store.solo.time=120"); await p.tap('home.solo'); await p.tap('solo.start'); await p.until(V + ".phase==='playing'", 8000);
   await p.eval(V + ".players[0].item='bomb'"); await sleep(120); const u = await p.rect('.use'), x = await p.eval(V + '.players[0].y'), t = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await t('touchStart', [[500, 400]]); await t('touchMove', [[500, 490]]); await sleep(200); await t('touchStart', [[500, 490], [u.x, u.y]]); await sleep(100); await t('touchEnd', [[500, 490]]); await sleep(500);
   check(await p.eval(V + '.players[0].item===null'), '觸控：移動時按不了道具'); check(await p.eval(V + '.players[0].y') > x + 1, '觸控：按道具後停下來了'); await t('touchEnd', []); await sleep(150); check(await p.eval(V + '.players[0].vx===0&&!document.querySelector(".stick")'), '觸控：放開後沒停下');
   const ms = await p.eval(`(async()=>{const s=Game.session,v=s.view,b=v.players.map((q,i)=>AI.createBrain('hard',i+1));let n=0;while(v.phase==='playing'&&v.timeLeft>8){const i={};v.players.forEach((q,k)=>{i[k]=AI.think(b[k],v,q,Rules.DT)});Rules.step(v,i,Rules.DT);if(++n%200===0)await new Promise(r=>setTimeout(r))}await new Promise(r=>setTimeout(r,1200));const cv=document.querySelector('.scene'),d=[];const rd=Render.create(cv);rd.opts.zoom=0.5;for(let i=0;i<70;i++){const t=performance.now();rd.draw(v,0,0,i/60,1/60,null);d.push(performance.now()-t)}return d.slice(10).sort((a,c)=>a-c)[54]})()`);
-  console.log('8 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
+  console.log('16 人長局，每格繪圖 90% 在 ' + ms.toFixed(1) + ' ms 內'); check(ms < 12, '長局繪圖太慢 ' + ms); p.errors.forEach(e => bad.push('touch JS：' + e));
 }
 
 async function online(b, url) {
@@ -111,7 +115,7 @@ async function online(b, url) {
   await c.click('.chat-f input'); await c.type('<img src=x onerror=alert(1)>'); await c.press('Enter'); await c.eval("document.querySelector('.chat-f').requestSubmit()"); await a.until("document.querySelector('.chat-log').textContent.includes('<img')"); check(await a.eval("!document.querySelector('.chat-log img')"), '聊天出現 HTML');
   await c.tap('room.ready'); await a.until('!Online.room.block'); await a.tap('room.start'); await Promise.all([a, c, s].map(p => p.until("App.screen==='game'&&Game.session.view.phase==='playing'")));
   await a.key('keyDown', 'ArrowRight'); await sleep(900); await a.shot(path.join(OUT, 'online-host.png')); await c.shot(path.join(OUT, 'online-phone.png')); await s.shot(path.join(OUT, 'online-spec.png'));
-  check(await s.eval("!document.querySelector('.use')&&!!document.querySelector('.card.t0')"), '觀戰看到操作鈕'); await s.click('button.card.t1');
+  check(await s.eval("!document.querySelector('.use')&&!!document.querySelector('.rk.t0')"), '觀戰看到操作鈕'); await s.click('button.rk.t1');
   for (const x of await s.eval(inspect)) bad.push('觀戰畫面：' + x);
   await c.eval('location.reload()'); await sleep(300); await c.until("window.App&&App.screen==='game'&&Game.session.view.phase==='playing'"); await sleep(400); await a.key('keyUp', 'ArrowRight'); await sleep(400);
   const canvas = p => p.eval('Game.session.view.canvas.area.join()'); const [k1, k2, k3] = await Promise.all([a, c, s].map(canvas)); check(k1 === k2 && k1 === k3, '三端畫布不同 ' + [k1, k2, k3]);

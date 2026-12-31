@@ -6,7 +6,9 @@
   'use strict';
   const K = 'paint-turf:v1:', KEEP = 100, SEEN = 400;
   const SETTINGS = { sfx: 0.8, bgm: 0.4, vibrate: true, reduce: false, useLeft: false, lobbyChat: true, zoom: 1 };
-  const SOLO = { size: 2, level: 'normal', map: 'meadow', time: 90, items: true };
+  const SOLO = { level: 'normal', map: 'meadow', time: 90, items: true };     /* teams 是各隊人數，見 soloOf */
+  /** 舊版存的是 size（2 代表 2v2），換成各隊人數 */
+  const soloOf = s => { if (!Array.isArray(s.teams)) { const n = s.size >= 1 && s.size <= 4 ? s.size : 2; s.teams = [n, n, 0, 0]; } delete s.size; return s; };
   const PROFILE = { name: '', look: 'bean' };
 
   /* 成就：value(紀錄彙總, 這一局) 回傳目前進度，達到 goal 就解鎖一次 */
@@ -62,7 +64,7 @@
       return { dup: false, best, unlocked, saved };
     }
     return {
-      settings: read('settings', SETTINGS), solo: read('solo', SOLO), profile: read('profile', PROFILE),
+      settings: read('settings', SETTINGS), solo: soloOf(read('solo', SOLO)), profile: read('profile', PROFILE),
       save(k) { return write(k, this[k]); },
       resetSettings() { Object.assign(this.settings, SETTINGS); return write('settings', this.settings); },
       records, record,

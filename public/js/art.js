@@ -4,7 +4,9 @@
 
   const TEAM = [
     { main: '#f07f3c', light: '#ffa765', dark: '#b9521c', deep: '#8a3a10' },
-    { main: '#22a39b', light: '#58ccc2', dark: '#0f7570', deep: '#07524f' }
+    { main: '#22a39b', light: '#58ccc2', dark: '#0f7570', deep: '#07524f' },
+    { main: '#9166d9', light: '#bd9bf3', dark: '#6440a6', deep: '#472a80' },
+    { main: '#eebd2a', light: '#ffdf77', dark: '#ae8110', deep: '#755200' }
   ];
   const LOOKS = ['bean', 'horn', 'antenna', 'spike', 'ears', 'leaf', 'cyclops', 'tuft'];
   const CREAM = '#fff3dc', INK = '#3a2636';

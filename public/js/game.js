@@ -9,15 +9,23 @@
   const doc = root.document;
 
   /* ---------- 單機：在瀏覽器裡跑同一份規則 ---------- */
+  /** 自訂各隊人數，整理成一定能開始的組合：自己那隊至少 1 人、至少兩隊、最多 16 人 */
+  function teamSizes(list) {
+    let left = R.MAX_PLAYERS;
+    const s = Array.from({ length: R.TEAMS }, (_, t) => { const v = Math.max(t ? 0 : 1, Math.min(left, Math.floor(Number(list && list[t])) || 0)); left -= v; return v; });
+    if (s.filter(Boolean).length < 2) { if (s[0] === R.MAX_PLAYERS) s[0]--; s[1] = 1; }
+    return s;
+  }
   function localSession(o) {
     const seed = o.seed == null ? (Math.random() * 4294967296) >>> 0 : o.seed;
-    const n = o.size * 2, looks = Art.LOOKS.filter(l => l !== o.look);
-    const players = Array.from({ length: n }, (_, i) => ({
-      slot: i, team: i % 2, kind: i ? 'ai' : 'human', level: i ? o.level : null,
-      name: i ? '' : o.name, look: i ? looks[(i - 1 + seed) % looks.length] : o.look
-    }));
-    const used = new Set([o.look]);
-    players.forEach((p, i) => { if (!i) return; let k = Art.LOOKS.indexOf(p.look); while (used.has(Art.LOOKS[k])) k = (k + 1) % Art.LOOKS.length; p.look = Art.LOOKS[k]; used.add(p.look); });
+    /* 各隊人數可以不同；輪流排座位，你永遠是第一隊的第一位 */
+    const sizes = teamSizes(o.teams), players = [];
+    for (let k = 0; k < R.MAX_PLAYERS; k++) sizes.forEach((c, t) => { if (k < c) players.push({ slot: players.length, team: t, kind: 'ai', level: o.level, name: '', look: '' }); });
+    const n = players.length, used = {}, at = seed % Art.LOOKS.length, turn = Art.LOOKS.slice(at).concat(Art.LOOKS.slice(0, at));
+    players.forEach((p, i) => {
+      p.look = i ? turn.slice().sort((a, b) => (used[a] || 0) - (used[b] || 0))[0] : o.look; used[p.look] = (used[p.look] || 0) + 1;
+      if (!i) { p.kind = 'human'; p.level = null; p.name = o.name; }
+    });
     const view = R.createGame({ seed, players, map: o.map, timeLimit: o.time, items: o.items });
     if (root.PT_FAST) { view.count = 0.4; if (root.PT_FAST > 1) view.timeLeft = root.PT_FAST; }     /* 只給自動化巡檢縮短等待 */
     const brains = players.map((p, i) => (i ? root.AI.createBrain(o.level, seed + i * 101) : null));
@@ -43,19 +51,32 @@
   }
 
   /* ---------- 畫面 ---------- */
-  let G = null;
-  const nameOf = p => p.name || T('look.' + p.look);
+  let G = null, twins = {};
+  /* 沒有名字的電腦用造型當名字；同造型不只一隻時加上編號 */
+  const nameOf = p => p.name || T('look.' + p.look) + (twins[p.slot] ? ' ' + twins[p.slot] : '');
+  /** 各隊佔比（只列有參賽的隊伍），四捨五入到 0.1% 後總和仍是 100% */
+  function shares(area, teams) {
+    const all = R.share(teams.map(t => area[t] || 0)).map(v => v * 1000), out = all.map(Math.floor);
+    all.map((v, i) => [v - out[i], i]).sort((a, b) => b[0] - a[0]).slice(0, Math.round(1000 - out.reduce((a, b) => a + b, 0))).forEach(q => { out[q[1]]++; });
+    return teams.map((t, i) => ({ t, v: out[i] / 1000 }));
+  }
 
   function mount(screen, session, hooks) {
     unmount();
     const view = session.view;
     const cv = h('canvas.scene', { ta: 'game.scene', role: 'img' });
-    const el = {};
-    el.bar = h('div.score', { role: 'group' },
-      h('span.sc.sc0', {}, el.p0 = h('b'), h('small', { t: 'team.0' })),
+    const el = {}, seen = {}, teams = view.teams, half = Math.ceil(teams.length / 2), mine = session.me < 0 ? -1 : view.players[session.me].team;
+    twins = {};
+    for (const p of view.players) if (!p.name) { const n = seen[p.look] = (seen[p.look] || 0) + 1; if (n > 1) twins[p.slot] = n; }
+    el.pct = {}; el.meter = {};
+    const cell = t => h('span.sc.c' + t + (t === mine ? '.mine' : ''), {}, el.pct[t] = h('b'), h('small', { t: 'team.' + t }));
+    el.bar = h('div.score' + (teams.length > 2 ? '.many' : ''), { role: 'group' },
+      h('span.sc-g', {}, teams.slice(0, half).map(cell)),
       h('span.clock', {}, el.time = h('b', { role: 'timer' })),
-      h('span.sc.sc1', {}, h('small', { t: 'team.1' }), el.p1 = h('b')),
-      h('span.meter', { 'aria-hidden': 'true' }, el.meter = h('i')));
+      h('span.sc-g.right', {}, teams.slice(half).map(cell)),
+      h('span.meter', { 'aria-hidden': 'true' }, teams.map(t => el.meter[t] = h('i.c' + t))));
+    el.ranks = h('div.ranks', { role: 'list', ta: 'game.rank' });
+    el.top = h('div.hud-top', {}, el.bar, el.ranks);
     el.map = h('canvas.minimap', { ta: 'game.map', role: 'img' });
     el.zoom = h('div.zoom', {}, el.zin = U.iconBtn('plus', 'game.zoomin', () => zoom(1)), el.zout = U.iconBtn('minus', 'game.zoomout', () => zoom(-1)));
     el.leave = U.iconBtn('back', 'game.leave', () => hooks.leave());
@@ -70,7 +91,7 @@
     el.side = h('aside.side' + (hooks.chat ? '' : '.short'), { ta: 'game.info' }, h('div.side-scroll', {}, el.status, el.goal, el.board, el.feed = h('p.feed')), hooks.chat || null);
     const spec = session.me < 0;
     screen.replaceChildren(h('div.game' + (spec ? '.spec' : ''), {}, cv,
-      h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.bar, el.map, el.zoom, el.side, el.count,
+      h('div.hud-tl', {}, el.leave, el.pause, el.panelBtn), el.top, el.map, el.zoom, el.side, el.count,
       spec ? h('div.watching', { t: 'game.watching' }) : null, spec ? null : el.tip, spec ? null : el.use));
 
     G = {
@@ -82,7 +103,7 @@
     el.use.classList.toggle('left', Store.settings.useLeft);
     zoom(0);
     buildBoard();
-    panel(root.innerWidth >= 1000 || (spec && root.innerHeight > 560));
+    panel(false);      /* 排名已經在上方，資訊欄需要時才打開，不擋畫面 */
     bind();
     S.bgm(true);
     G.raf = requestAnimationFrame(frame);
@@ -106,6 +127,10 @@
         ? h('button.card.t' + p.team, { type: 'button', role: 'listitem', on: U.click(() => { G.follow = p.slot; }) }, inner)
         : h('div.card.t' + p.team + (p.slot === G.session.me ? '.me' : ''), { role: 'listitem' }, inner);
       G.el.board.append(c.el);
+      /* 計分條下方的小名牌：名次、頭像、面積；觀戰時可以點來切換視角 */
+      const chip = [c.crk = h('b'), Art.face(p.look, p.team, 24), c.ca = h('span')], cls = '.rk.t' + p.team + (p.slot === G.session.me ? '.me' : '');
+      c.chip = G.session.me < 0 ? h('button' + cls, { type: 'button', role: 'listitem', on: U.click(() => { G.follow = p.slot; }) }, chip) : h('span' + cls, { role: 'listitem' }, chip);
+      G.el.ranks.append(c.chip);
       return c;
     });
   }
@@ -113,12 +138,19 @@
   /** 依塗色量即時排名：同分維持原本順序，不會來回跳。用 order 換位，鍵盤焦點與正在按的卡片不受影響 */
   function rank() {
     const n = i => area(G.view.players[i].painted), list = G.cards.map((c, i) => i).sort((a, b) => n(b) - n(a) || G.cards[a].at - G.cards[b].at);
-    const moved = list.some((i, k) => G.cards[i].at !== k), slide = moved && G.open && !G.render.opts.reduce;
-    const old = slide ? G.cards.map(c => c.el.getBoundingClientRect()) : null;
-    list.forEach((i, k) => { const c = G.cards[i]; c.at = k; c.el.style.order = k; put('r' + i, c.rk, String(1 + list.filter(j => n(j) > n(i)).length)); });
-    if (slide) G.cards.forEach((c, i) => {
-      const r = c.el.getBoundingClientRect(), x = old[i].left - r.left, y = old[i].top - r.top;
-      if (x || y) c.el.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    /* 名牌只放得下前幾名；自己不在裡面時，最後一格換成自己 */
+    const fit = Math.min(list.length, 8, Math.max(3, Math.floor(G.wide / (G.view.players.length > 9 ? 78 : 72)))), mine = list.indexOf(G.session.me), show = k => (mine >= fit ? k < fit - 1 || k === mine : k < fit);
+    const key = list.join() + '|' + fit, moved = G.shown.rank !== key, slide = moved && G.shown.rank && !G.render.opts.reduce;
+    const els = G.cards.map(c => [c.chip].concat(G.open ? c.el : [])).flat(), old = slide ? els.map(e => e.getBoundingClientRect()) : null;
+    list.forEach((i, k) => {
+      const c = G.cards[i], no = String(1 + list.filter(j => n(j) > n(i)).length); put('r' + i, c.rk, no); put('q' + i, c.crk, no);
+      const say = no + ' ' + nameOf(G.view.players[i]) + ' ' + n(i); if (G.shown['l' + i] !== say) { G.shown['l' + i] = say; c.chip.setAttribute('aria-label', say); }
+      if (moved) { c.at = k; c.el.style.order = c.chip.style.order = k; c.chip.hidden = !show(k); }
+    });
+    G.shown.rank = key;
+    if (slide) els.forEach((e, i) => {
+      const r = e.getBoundingClientRect(), x = old[i].left - r.left, y = old[i].top - r.top;
+      if (old[i].width && r.width && (x || y)) e.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
     });
   }
 
@@ -215,7 +247,7 @@
     G.render.opts.left = G.open && root.innerWidth >= 1000 ? 266 : 0;
     G.render.draw(v, s.me, G.follow, G.time, s.paused ? 0 : dt, nameOf);
     if ((G.hudT -= dt) <= 0) { G.hudT = 0.1; hud(); }
-    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; }
+    if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
     { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, dt); }
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
@@ -224,9 +256,8 @@
   const area = n => Math.round(n / (R.Q * R.Q));
   function put(k, el, v) { if (G.shown[k] !== v) { G.shown[k] = v; el.textContent = v; } }
   function hud() {
-    const v = G.view, s = G.session, sh = R.share(v.canvas.area), e = G.el;
-    const a = Math.round(sh[0] * 1000) / 1000;
-    put('p0', e.p0, pct(a)); put('p1', e.p1, pct(1 - a)); e.meter.style.width = a * 100 + '%';
+    const v = G.view, s = G.session, e = G.el;
+    for (const q of shares(v.canvas.area, v.teams)) { put('p' + q.t, e.pct[q.t], pct(q.v)); e.meter[q.t].style.width = q.v * 100 + '%'; }
     const t = Math.ceil(v.timeLeft); put('time', e.time, Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
     e.bar.classList.toggle('last', v.phase === 'playing' && t <= 10);
     const me = v.players[s.me];
@@ -236,10 +267,10 @@
     const top = Math.max(...v.players.map(p => p.painted));
     v.players.forEach((p, i) => {
       const c = G.cards[i], st = p.gone ? 'pl.gone' : s.offline && s.offline(p.slot) ? 'pl.dc' : p.stun > 0 ? 'pl.stun' : p.frozen > 0 ? 'pl.frozen' : p.bubble > 0 ? 'pl.bubble' : p.slot === s.me ? 'pl.you' : p.kind === 'ai' ? 'lv.' + p.level : 'pl.play';
-      put('n' + i, c.nm, nameOf(p)); put('a' + i, c.a, String(area(p.painted)));
+      put('n' + i, c.nm, nameOf(p)); put('a' + i, c.a, String(area(p.painted))); put('c' + i, c.ca, String(area(p.painted)));
       if (G.shown['s' + i] !== st) { G.shown['s' + i] = st; U.setText(c.s, st); }
       if (G.shown['i' + i] !== p.item) { G.shown['i' + i] = p.item; c.it.replaceChildren(...(p.item ? [Art.itemIcon(p.item, 22)] : [])); }
-      c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i);
+      c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i); c.chip.classList.toggle('on', s.me < 0 && G.follow === i); c.chip.classList.toggle('gone', p.gone);
     });
     rank();
   }
@@ -300,7 +331,7 @@
   }
 
   function showResult(res, outcome, rec) {
-    const s = G.session, a = Math.round(res.share[0] * 1000) / 1000;
+    const s = G.session, teams = G.view.teams, sh = shares(res.areas, teams);
     const title = outcome ? 'res.' + outcome : res.winner < 0 ? 'res.draw' : 'res.team' + res.winner;
     const pic = h('canvas.res-map', { role: 'img', ta: 'res.map' });
     const list = res.players.slice().sort((x, y) => y.painted - x.painted);
@@ -309,7 +340,7 @@
     if (rec) rec.unlocked.forEach(id => notes.push(h('p.note', {}, h('span.star', { html: Art.ICON.star }), h('span', { t: 'res.unlock' }), h('b', { t: 'ach.' + id }))));
     if (rec && rec.saved === false) notes.push(h('p.note.warn', { t: 'res.nosave' }));
     const body = h('div.result', {},
-      h('div.res-share', { role: 'group' }, h('span.r0', { style: 'flex-grow:' + Math.max(0.22, a) }, h('b', { text: pct(a) }), h('small', { t: 'team.0' })), h('span.r1', { style: 'flex-grow:' + Math.max(0.22, 1 - a) }, h('b', { text: pct(1 - a) }), h('small', { t: 'team.1' }))),
+      h('div.res-share' + (teams.length > 2 ? '.many' : ''), { role: 'group' }, sh.map(q => h('span.c' + q.t + '.r' + q.t + (q.t === res.winner ? '.won' : ''), { style: 'flex-grow:' + Math.max(teams.length > 2 ? 0.2 : 0.22, q.v) }, h('b', { text: pct(q.v) }), h('small', { t: 'team.' + q.t })))),
       res.reason === 'left' ? h('p.note.warn', { t: 'res.left' }) : null,
       h('div.res-cols', {}, pic, h('ol.res-list', {}, list.map(p => h('li.t' + p.team + (p.slot === s.me ? '.me' : ''), {}, Art.face(p.look, p.team, 34, { happy: true }), h('b', { text: nameOf(p) }), p.slot === res.mvp && p.painted ? h('em', { t: 'res.mvp' }) : null, h('span', { t: 'res.area', v: { n: area(p.painted) } }))))),
       notes);
@@ -317,14 +348,14 @@
     const h2 = G.hooks, foot = [];
     if (h2.again) foot.push(U.btn('res.again', act(h2.again), 'main')); else if (h2.waitKey) foot.push(h('span.wait', { t: h2.waitKey }));
     if (h2.room) foot.push(U.btn('res.room', act(h2.room), ''));
-    foot.push(U.btn('res.home', act(h2.home), 'ghost'), U.btn('res.share', () => root.Share.open({ res, title, map: G.view, me: s.me, nameOf, pct, area }), 'ghost'));
+    foot.push(U.btn('res.home', act(h2.home), 'ghost'), U.btn('res.share', () => root.Share.open({ res, sh, title, map: G.view, me: s.me, nameOf, pct, area }), 'ghost'));
     G.dlg = U.dialog(title, body, { cls: 'res', locked: true, clear: true, foot });
     const paintMap = () => { if (G) root.Render.minimap(pic, G.view); };
     paintMap(); requestAnimationFrame(paintMap);
   }
 
   root.Game = {
-    localSession, mount, unmount, finish, firstCount, setPaused, nameOf, pct, area,
+    localSession, teamSizes, mount, unmount, finish, firstCount, setPaused, nameOf, pct, area,
     get on() { return !!G; }, get over() { return !!(G && G.over); }, get session() { return G && G.session; },
     applySettings() { if (!G) return; zoom(0); G.el.use.classList.toggle('left', Store.settings.useLeft); },
     relabel() { if (G) { G.shown = {}; hud(); } }

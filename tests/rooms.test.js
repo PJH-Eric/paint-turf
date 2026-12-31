@@ -22,14 +22,30 @@ test('快速加入：有空房就進、沒有就開；略過私人房與遊戲�
   r.say('c', 'quick'); assert.equal(r.room('c').id, r.room('b').id); assert.notEqual(r.room('c').seats[1].team, r.room('c').seats[0].team);
   r.say('c', 'ready', { on: true }); r.say('b', 'start'); r.say('d', 'quick'); assert.notEqual(r.room('d').id, r.room('b').id);
 });
-test('開始條件：兩隊都要有人、人數差最多 1、其他人要準備；只有房主能開始', () => {
+test('開始條件：至少兩隊有人、人數不必平均、其他人要準備；只有房主能開始', () => {
   const r = duo(); assert.equal(r.room('a').block, 'notready');
   r.say('b', 'ready', { on: true }); r.say('b', 'start'); assert.ok(!r.last('a', 'start'));
-  r.say('b', 'team'); assert.equal(r.room('a').block, 'few'); r.say('b', 'team');
+  r.say('b', 'team', { to: 0 }); assert.equal(r.room('a').block, 'few'); r.say('b', 'team');
   r.say('a', 'addai', { level: 'hard' }); r.say('a', 'addai', { level: 'nope' }); const s = r.room('a').seats; assert.equal(s[2].level, 'hard'); assert.equal(s[3].level, 'normal');
   const i = s.findIndex(x => x.kind === 'ai' && x.team === 1); r.say('b', 'team', { seat: i }); assert.equal(r.room('a').seats[i].team, 1, '非房主換不了電腦');
-  assert.equal(r.room('a').seats[1].team, 0, '改成換了自己'); r.say('b', 'team');
-  r.say('a', 'team', { seat: i }); assert.equal(r.room('a').block, 'uneven'); r.say('a', 'team', { seat: 1 }); assert.equal(r.room('a').seats[1].team, 1, '房主不能換真人的隊');
+  assert.equal(r.room('a').seats[1].team, 2, '改成換了自己'); r.say('b', 'team', { to: 1 });
+  r.say('a', 'team', { seat: i, to: 0 }); assert.equal(r.room('a').block, null, '3 對 1 也可以'); r.say('a', 'team', { seat: 1 }); assert.equal(r.room('a').seats[1].team, 1, '房主不能換真人的隊');
+});
+test('最多 4 隊 16 人：可指定隊伍、1v2v3v4 能開始、自動入座維持平均', () => {
+  const r = duo(); assert.equal(r.room('a').seats.length, 16);
+  for (const to of [4, -1, 1.5, 'x']) r.say('b', 'team', { to }); assert.equal(r.room('b').seats[1].team, 1, '不存在的隊伍不能選');
+  r.say('b', 'team', { to: 3 }); assert.equal(r.room('b').seats[1].team, 3);
+  for (const t of [1, 1, 2, 2, 2, 3, 3, 3]) r.say('a', 'addai', { team: t, level: 'easy' });
+  const count = () => [0, 1, 2, 3].map(t => r.room('a').seats.filter(s => s.team === t).length); assert.deepEqual(count(), [1, 2, 3, 4]);
+  r.say('b', 'ready', { on: true }); assert.equal(r.room('a').block, null); r.say('a', 'start'); assert.equal(r.last('b', 'start').info.players.length, 10); assert.equal(r.last('b', 'snap').s.p.length, 10);
+  const e = duo(); e.say('a', 'addai', { team: 3 }); e.say('b', 'ready', { on: true }); e.say('a', 'start'); assert.deepEqual(new Set(e.last('a', 'start').info.players.map(p => p.team)), new Set([0, 1, 3]), '3 隊也能開始');
+  const q = duo(); q.say('a', 'addai', { team: 2 }); for (let i = 0; i < 20; i++) q.say('a', 'addai'); assert.equal(q.room('a').seats.filter(s => s.kind !== 'empty').length, 16);
+  assert.deepEqual([0, 1, 2, 3].map(t => q.room('a').seats.filter(s => s.team === t).length), [6, 5, 5, 0]);
+});
+test('換隊：每位玩家都能自己選隊，觀戰者可以直接坐進指定的隊', () => {
+  const r = duo(); for (const k of ['a', 'b']) for (const to of [3, 0, 2, 1]) { r.say(k, 'team', { to }); assert.equal(r.room(k).seats[k === 'a' ? 0 : 1].team, to); }
+  r.say('b', 'ready', { on: true }); r.say('b', 'team', { to: 2 }); assert.equal(r.room('b').seats[1].team, 2, '準備後也能換');
+  r.say('b', 'watch'); r.say('b', 'sit', { team: 3 }); const q = r.room('b'); assert.equal(q.seats[q.you.seat].team, 3); r.say('b', 'watch'); r.say('b', 'sit', { team: 9 }); assert.ok(r.room('b').seats[r.room('b').you.seat].team < 4);
 });
 test('權威對局：輸入限幅、觀戰者與偽造訊息無效、結果由伺服器給', () => {
   const r = duo(); begin(r); const g = r.hub.rooms.get(r.id).game;
@@ -85,7 +101,7 @@ test('聊天：限速、消毒、對局中觀戰頻道分開；大廳聊天私�
 });
 test('在線人數、房間上限、名稱清理', () => {
   const r = duo(); r.in('c'); assert.equal(r.last('c', 'online').n, 3); r.hub.disconnect('b'); assert.equal(r.last('c', 'online').n, 2);
-  r.say('a', 'settings', { set: { max: 8, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 8); assert.equal(q.settings.time, 90); assert.equal(q.settings.items, false);
-  for (let i = 0; i < 6; i++) r.say('a', 'addai'); assert.equal(new Set(r.room('a').seats.map(s => s.look)).size, 8); r.say('a', 'settings', { set: { max: 2 } }); assert.equal(r.last('a', 'err').code, 'max');
+  r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 16, '座位數固定'); assert.equal(q.settings.time, 90); assert.equal(q.settings.items, false);
+  for (let i = 0; i < 6; i++) r.say('a', 'addai'); assert.equal(new Set(r.room('a').seats.filter(s => s.kind !== 'empty').map(s => s.look)).size, 8);
   assert.equal(cleanName('<b>壞"人</b>'), 'b壞人/b'); assert.equal(cleanName('一二三四五六七八九十十一'), '一二三四五六七八九十');
 });

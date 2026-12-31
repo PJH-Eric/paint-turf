@@ -38,7 +38,7 @@ test('一直往外走不會碰到邊界，也持續染色；面積與畫布一�
   const rnd = R.rng(5); let y = 0;
   for (let i = 0; i < 100 / R.DT; i++) { if (i % 20 === 0) y = rnd() * 1.4 - 0.7; R.step(s, { 0: { x: -1, y } }, R.DT); }
   assert.ok(s.players[0].x < -250, String(s.players[0].x));
-  const n = [0, 0, 0]; s.canvas.chunks.forEach(c => c.forEach(t => n[t]++)); assert.deepEqual(n.slice(0, 2), s.canvas.area);
+  const n = [0, 0, 0, 0, 0]; s.canvas.chunks.forEach(c => c.forEach(t => n[t]++)); assert.deepEqual(n.slice(0, 4), s.canvas.area);
   const units = s.canvas.area[0] / 16; assert.ok(units > 350 && units < 700, String(units));
 });
 
@@ -128,11 +128,25 @@ test('換色彈：往面對的方向拋、飛越障礙物、只換敵色、碰�
   const s = mk(2, { items: false }); go(s); s.players[0].item = 'shot'; R.step(s, { 0: { use: true } }, R.DT); const w = R.viewFrom(R.startInfo(s)); R.applySnapshot(w, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.equal(w.shots.length, 1); assert.equal(w.shots[0].dx, 1);
 });
 
-test('空襲：先警示再依序落下、只影響對手、離開圈就沒事，而且比其他道具少見', () => {
+test('四隊 16 人：出生不重疊不卡障礙物、換色與連線重放正確、離隊不影響其他隊、並列是平手', () => {
+  const many = (sizes, o) => { const players = []; sizes.forEach((c, t) => { for (let i = 0; i < c; i++) players.push({ slot: players.length, name: 'P', look: 'bean', kind: 'human', team: t }); }); return R.createGame(Object.assign({ seed: 5, map: 'ridges', timeLimit: 60, items: false, players }, o)); };
+  for (const map of R.MAPS) for (const z of [[4, 4, 4, 4], [1, 2, 3, 4], [13, 1, 1, 1], [15, 1], [5, 5, 6], [0, 3, 0, 2]]) {
+    const s = many(z, { map }); s.players.forEach((p, i) => { assert.ok(!R.blocked(s, p.x, p.y), map + z); s.players.slice(i + 1).forEach(q => assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 1.5, map + z)); });
+    const v = R.viewFrom(R.startInfo(s)); assert.deepEqual([v.teams, v.clear], [s.teams, s.clear]); for (let y = -3; y < 3; y++) for (let x = -3; x < 3; x++) assert.deepEqual(R.rocksIn(v, x, y), R.rocksIn(s, x, y));
+  }
+  for (let t = 0; t < 4; t++) for (const w of [false, true]) { const c = R.codeOf(t, w); assert.equal(R.codeTeam(c), t); assert.equal(R.codeSwap(c), w); } assert.deepEqual([R.codeOf(0), R.codeOf(1), R.codeOf(0, 1), R.codeOf(1, 1)], [0, 1, 2, 3], '兩隊時和舊版相同');
+  const s = many([1, 1, 1, 1]); go(s); const p = s.players[3]; p.item = 'shot'; const o = s.players[1]; o.x = p.x + p.fx * R.SHOT_RANGE; o.y = p.y + p.fy * R.SHOT_RANGE; o.sx = o.x - 1; o.sy = o.y; run(s, { 1: { x: 0.8, y: 0 } }, 0.5); o.x = 90; o.sx = 90; const was = s.canvas.area[1]; run(s, { 3: { use: true } }, 1); assert.ok(s.canvas.area[1] < was);
+  const v = R.viewFrom(R.startInfo(s)); R.applySnapshot(v, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.deepEqual(v.canvas.area, s.canvas.area);
+  R.removePlayer(s, 0); R.step(s, {}, R.DT); assert.equal(s.phase, 'playing'); R.removePlayer(s, 1); R.step(s, {}, R.DT); assert.equal(s.phase, 'playing'); R.removePlayer(s, 2); R.step(s, {}, R.DT); assert.equal(s.phase, 'over'); assert.equal(s.result.winner, 3); assert.equal(s.result.reason, 'left');
+  const d = many([1, 1, 1, 1]); go(d); run(d, {}, 61); assert.equal(d.result.winner, -1); assert.deepEqual(d.result.share, [0.25, 0.25, 0.25, 0.25]);
+});
+
+test('空襲：隨機落在四周、先警示再依序落下、只影響對手、離開圈就沒事，而且比其他道具少見', () => {
   const s = mk(4, { items: false }); go(s); const [a, b, c, d] = s.players; a.item = 'raid';
   R.step(s, { 0: { use: true } }, R.DT); assert.equal(s.raids.length, R.RAID_N);
   const v = R.viewFrom(R.startInfo(s)); R.applySnapshot(v, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.equal(v.raids.length, R.RAID_N);
   const spot = s.raids.map(q => ({ x: q.x, y: q.y })); b.x = c.x = spot[1].x; b.y = c.y = spot[1].y; d.x = spot[3].x; d.y = spot[3].y;
+  { const dir = new Set(); for (let seed = 1; seed <= 12; seed++) { const g = mk(2, { items: false, seed }); go(g); const p = g.players[0]; p.item = 'raid'; R.step(g, { 0: { use: true } }, R.DT); for (const q of g.raids) { const m = Math.hypot(q.x - p.x, q.y - p.y); assert.ok(m > R.RAID_NEAR - 0.1 && m < R.RAID_FAR + 0.1); dir.add(Math.floor((Math.atan2(q.y - p.y, q.x - p.x) + Math.PI) / (Math.PI / 4)) % 8); } } assert.equal(dir.size, 8, '八個方向都會砸到'); }
   const early = run(s, {}, R.RAID_WARN - 0.1); assert.ok(!early.some(e => e.t === 'blast'), '警示時間內不會落下'); d.x += 20;
   const ev = run(s, {}, 0.5); assert.ok(b.stun > 0); run(s, {}, 0.6);
   assert.equal(ev.filter(e => e.t === 'hit').map(e => e.p).join(), '1', '隊友與躲開的人沒事'); assert.equal(s.raids.length, 0); for (const q of spot) assert.equal(R.teamAt(s, q.x, q.y), 0);

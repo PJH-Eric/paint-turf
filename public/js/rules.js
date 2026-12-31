@@ -1,6 +1,6 @@
 /* ===== rules.js — 規則核心（瀏覽器與伺服器共用同一份，不碰畫面、音效、網路） =====
  *
- * 概念是一張無限大的畫布：沒有邊界、沒有格子，走過就留下連續的筆觸，時間到比兩隊顏料的面積比例。
+ * 概念是一張無限大的畫布：沒有邊界、沒有格子，走過就留下連續的筆觸，時間到比各隊顏料的面積比例。最多 4 隊、16 人，各隊人數可以不同。
  * 座標是連續的浮點數（1 單位約等於一隻小怪獸的寬度），可以是負數。
  *
  * 每一筆都是圓形「蓋印」，依序記在 strokes（座標量化到 1/32）；伺服器只送新的蓋印，
@@ -36,7 +36,7 @@
   const TRAP_MAX = 3;           /* 每人同時最多幾顆，再放就收掉最舊的 */
   const SHOT_SPEED = 13, SHOT_RANGE = 7.5; /* 換色彈：往面對的方向拋，會飛越障礙物 */
   const SHOT_R = 2.6;                      /* 落點圈：只把裡面的敵色換成自己的，空白處不變 */
-  const RAID_N = 5, RAID_FROM = 3.5, RAID_GAP = 2.8;   /* 空襲：往面對的方向排成一列的落點 */
+  const RAID_N = 6, RAID_NEAR = 2.2, RAID_FAR = 8;     /* 空襲：在自己四周這個距離內隨機砸 */
   const RAID_WARN = 1.1, RAID_STEP = 0.16;             /* 先亮警示圈，再依序落下 */
   const RAID_R = 1.9, RAID_STUN = 1.2;
   const BALL_SPEED = 9, BALL_TIME = 3;     /* 彈跳球：碰到障礙物或對手會反彈 */
@@ -50,7 +50,11 @@
   const WEIGHT = { raid: 0.5 }, COMMON = 3;             /* 出現機率：空襲只有其他道具的六分之一 */
   const TIME_LIMITS = [60, 90, 120];
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
-  const EMPTY = 2;              /* 畫布取樣值：0／1 = 隊伍，2 = 空白 */
+  const TEAMS = 4, MAX_PLAYERS = 16;
+  const EMPTY = 4;              /* 畫布取樣值：0–3 = 隊伍，4 = 空白 */
+  /* 蓋印代碼：第 1、3 個位元是隊伍，第 2 個位元是「換色」；兩隊時和舊版的 0–3 完全相同 */
+  const codeOf = (team, swap) => (team & 1) | (swap ? 2 : 0) | (team & 2) << 1;
+  const codeTeam = c => (c & 1) | (c >> 1 & 2), codeSwap = c => (c & 2) > 0;
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -104,7 +108,7 @@
       x += ux * CHUNK; y += uy * CHUNK;
       if (mir) { x = -x; y = -y; }
       return { x, y, r: c[2], id: (h >>> 3) + i };
-    }).filter(c => !(Math.abs(c.y) < 11 && Math.abs(c.x) > 2.5 && Math.abs(c.x) < 10.5));   /* 出生區保持空曠 */
+    }).filter(c => (s.clear ? Math.hypot(c.x, c.y) > s.clear || Math.hypot(c.x, c.y) < 2.5 : !(Math.abs(c.y) < 11 && Math.abs(c.x) > 2.5 && Math.abs(c.x) < 10.5)));   /* 出生區保持空曠 */
     s.rocks.set(key, list);
     return list;
   }
@@ -121,10 +125,10 @@
   }
 
   /* ---------- 畫布 ---------- */
-  const newCanvas = () => ({ chunks: new Map(), area: [0, 0], strokes: [] });
-  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；code 0／1 是一般塗色，2／3 是「換色」（隊伍 = code - 2，只改已經有顏料的地方）；兩端用同一支函式，結果一定相同 */
+  const newCanvas = () => ({ chunks: new Map(), area: [0, 0, 0, 0], strokes: [] });
+  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；code 見 codeOf，「換色」只改已經有顏料的地方；兩端用同一支函式，結果一定相同 */
   function stamp(cv, code, ix, iy, ir) {
-    const swap = code > 1, team = code & 1;
+    const swap = codeSwap(code), team = codeTeam(code);
     const x = ix / FIX * Q, y = iy / FIX * Q, r = ir / FIX * Q, r2 = r * r;
     let n = 0;
     for (let gy = Math.ceil(y - r - 0.5); gy + 0.5 <= y + r; gy++) {
@@ -149,27 +153,38 @@
     const c = s.canvas.chunks.get(keyOf(cx, cy));
     return c ? c[(gy - cy * CQ) * CQ + gx - cx * CQ] : EMPTY;
   }
-  /** 兩隊顏料的比例（0～1），都還沒塗時各半 */
-  function share(area) { const t = area[0] + area[1]; return t ? [area[0] / t, area[1] / t] : [0.5, 0.5]; }
+  /** 各隊顏料的比例（0～1），都還沒塗時平分 */
+  function share(area) { const t = area.reduce((a, b) => a + b, 0); return area.map(a => (t ? a / t : 1 / area.length)); }
+
+  /** 出生位置：各隊平均分在圓周上面向中心，每排最多 4 人、人多往後排。只看隊伍名單，所以兩端算出來一定相同 */
+  function layout(list) {
+    const teams = Array.from(new Set(list.map(p => p.team))).sort((a, b) => a - b), used = {};
+    const spots = list.map(p => {
+      const k = used[p.team] = (used[p.team] || 0) + 1, i = k - 1, row = Math.floor(i / 4), size = list.filter(o => o.team === p.team).length;
+      const a = Math.PI + teams.indexOf(p.team) * Math.PI * 2 / teams.length, dx = Math.cos(a), dy = Math.sin(a);
+      const far = (teams.length > 2 ? 9 : 6.5) + row * 2.6, side = (i % 4 - (Math.min(4, size - row * 4) - 1) / 2) * 3;
+      return { x: r2(dx * far + dy * side) || 0, y: r2(dy * far - dx * side) || 0, fx: r2(-dx) || 0, fy: r2(-dy) || 0 };
+    });
+    /* 兩隊、每隊 4 人以內沿用原本的出生區；其他情況清出一個放得下所有人的圓 */
+    const big = teams.length > 2 || teams.some(t => used[t] > 4);
+    return { teams, spots, clear: big ? Math.max(...spots.map(q => Math.hypot(q.x, q.y))) + 2 : 0 };
+  }
 
   /** opt: { seed, players:[{slot,name,look,kind,level,team}], map, timeLimit, items } */
   function createGame(opt) {
     const rand = rng(opt.seed);
-    const n = opt.players.length;
     const map = MAPS.indexOf(opt.map) >= 0 ? opt.map : MAPS[Math.floor(rand() * MAPS.length)];
-    const size = [0, 1].map(t => opt.players.filter(p => p.team === t).length);
-    const used = [0, 0];
+    const lay = layout(opt.players);
     const players = opt.players.map((p, i) => {
-      const k = used[p.team]++, side = p.team ? 1 : -1;
-      const sp = { x: side * 6.5, y: side * -(k - (size[p.team] - 1) / 2) * 3 };
+      const sp = lay.spots[i];
       return {
         slot: i, name: p.name, look: p.look, kind: p.kind, level: p.level || null, team: p.team,
-        x: sp.x, y: sp.y, vx: 0, vy: 0, fx: p.team ? -1 : 1, fy: 0,
+        x: sp.x, y: sp.y, vx: 0, vy: 0, fx: sp.fx, fy: sp.fy,
         item: null, stun: 0, frozen: 0, immune: 0, dash: 0, bubble: 0, giant: 0, painted: 0, hits: 0, gone: false, sx: sp.x, sy: sp.y
       };
     });
     const s = {
-      version: VERSION, seed: opt.seed, map, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], balls: [], itemSeq: 1,
+      version: VERSION, seed: opt.seed, map, teams: lay.teams, clear: lay.clear, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], balls: [], itemSeq: 1,
       itemsOn: opt.items !== false, itemT: 2, rand,
       timeLimit: TIME_LIMITS.indexOf(opt.timeLimit) >= 0 ? opt.timeLimit : 90,
       timeLeft: 0, phase: 'countdown', count: COUNTDOWN, events: [], result: null
@@ -181,7 +196,7 @@
 
   function paint(s, p, x, y, r, score, swap) {
     const a = Math.round(x * FIX), b = Math.round(y * FIX), c = Math.round(r * FIX);
-    const code = p.team + (swap ? 2 : 0), n = stamp(s.canvas, code, a, b, c);
+    const code = codeOf(p.team, swap), n = stamp(s.canvas, code, a, b, c);
     if (n) s.canvas.strokes.push(code, a, b, c);      /* 沒有改變畫布的蓋印不必記錄 */
     if (score) p.painted += n;
     return n;
@@ -215,7 +230,12 @@
     if (k === 'dash') { p.dash = DASH_TIME; return; }
     if (k === 'shot') { s.shots.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: p.x, y: p.y, dx: p.fx, dy: p.fy, d: 0 }); return; }
     if (k === 'raid') {
-      for (let i = 0; i < RAID_N; i++) { const d = RAID_FROM + i * RAID_GAP; s.raids.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: r2(p.x + p.fx * d), y: r2(p.y + p.fy * d), t: RAID_WARN + i * RAID_STEP }); }
+      const at = [];      /* 四面八方隨機落點，盡量不重疊 */
+      for (let i = 0; i < RAID_N; i++) {
+        let q = null;
+        for (let k = 0; k < 20; k++) { const a = s.rand() * Math.PI * 2, d = Math.sqrt(RAID_NEAR * RAID_NEAR + s.rand() * (RAID_FAR * RAID_FAR - RAID_NEAR * RAID_NEAR)); q = { x: r2(p.x + Math.cos(a) * d), y: r2(p.y + Math.sin(a) * d) }; if (at.every(o => Math.hypot(o.x - q.x, o.y - q.y) > RAID_R * 1.7)) break; }
+        at.push(q); s.raids.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: q.x, y: q.y, t: RAID_WARN + i * RAID_STEP });
+      }
       return;
     }
     if (k === 'ball') { s.balls.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: p.x, y: p.y, dx: p.fx, dy: p.fy, t: BALL_TIME }); return; }
@@ -376,7 +396,7 @@
     flyBalls(s, dt);
     if (s.itemsOn) {
       s.itemT -= dt;
-      if (s.itemT <= 0) { s.itemT = ITEM_EVERY / Math.max(2, s.players.filter(p => !p.gone).length); 
+      if (s.itemT <= 0) { s.itemT = ITEM_EVERY / Math.max(2, s.players.filter(p => !p.gone).length);
         s.items = s.items.filter(i => s.players.some(p => !p.gone && Math.hypot(p.x - i.x, p.y - i.y) < ITEM_FAR));
         if (s.items.length < s.players.length * 2 + 2) spawnItem(s);
       }
@@ -386,7 +406,7 @@
     if (s.timeLeft < 1e-6) s.timeLeft = 0;
     const is = Math.ceil(s.timeLeft);
     if (is !== was && is <= 10 && is > 0) s.events.push({ t: 'tick', n: is });
-    if (s.timeLeft === 0 || teamGone(s) >= 0) finish(s);
+    if (s.timeLeft === 0 || (s.teams.length > 1 && alive(s).length < 2)) finish(s);
   }
 
   function move(s, p, dt) { const q = slide(s, p.x, p.y, p.vx * dt, p.vy * dt); p.x = q.x; p.y = q.y; }
@@ -409,23 +429,18 @@
     return Number.isFinite(x + y) ? { x, y } : { x: ox, y: oy };
   }
 
-  /** 有一隊全部離場時回傳那一隊，否則 -1 */
-  function teamGone(s) {
-    for (const t of [0, 1]) {
-      const list = s.players.filter(p => p.team === t);
-      if (list.length && list.every(p => p.gone)) return t;
-    }
-    return -1;
-  }
+  /** 還有人在場的隊伍 */
+  const alive = s => s.teams.filter(t => s.players.some(p => p.team === t && !p.gone));
 
   function finish(s) {
     const a = s.canvas.area.slice();
-    const lost = teamGone(s);
-    const winner = lost >= 0 ? 1 - lost : a[0] === a[1] ? -1 : a[0] > a[1] ? 0 : 1;
+    const left = alive(s), lone = s.teams.length > 1 && left.length < 2;
+    /* 還有人在的隊伍裡面積最大的獲勝，並列就是平手 */
+    const most = Math.max(...left.map(t => a[t])), tops = left.filter(t => a[t] === most), winner = tops.length === 1 ? tops[0] : -1;
     const mvp = s.players.slice().sort((p, q) => q.painted - p.painted || q.hits - p.hits || p.slot - q.slot)[0];
     s.phase = 'over';
     s.result = {
-      winner, areas: a, share: share(a), reason: lost >= 0 ? 'left' : 'time', mvp: mvp ? mvp.slot : -1, map: s.map, timeLimit: s.timeLimit,
+      winner, teams: s.teams, areas: a, share: share(a), reason: lone ? 'left' : 'time', mvp: mvp ? mvp.slot : -1, map: s.map, timeLimit: s.timeLimit,
       players: s.players.map(p => ({ slot: p.slot, name: p.name, look: p.look, kind: p.kind, level: p.level, team: p.team, painted: p.painted, hits: p.hits, gone: p.gone }))
     };
     s.events.push({ t: 'over' });
@@ -462,8 +477,9 @@
   }
   /** 把快照套到畫面用的狀態（view 由 viewFrom(startInfo) 建立） */
   function viewFrom(info) {
+    const lay = layout(info.players);
     return {
-      seed: info.seed, map: info.map, timeLimit: info.timeLimit, timeLeft: info.timeLimit, phase: 'countdown', count: COUNTDOWN,
+      seed: info.seed, map: info.map, teams: lay.teams, clear: lay.clear, timeLimit: info.timeLimit, timeLeft: info.timeLimit, phase: 'countdown', count: COUNTDOWN,
       rocks: new Map(), canvas: newCanvas(), items: [], traps: [], shots: [], raids: [], balls: [], events: [],
       players: info.players.map(p => Object.assign({ x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, item: null, stun: 0, frozen: 0, immune: 0, dash: 0, bubble: 0, giant: 0, painted: 0, hits: 0, gone: false }, p))
     };
@@ -491,7 +507,7 @@
   }
 
   return {
-    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_FROM, RAID_GAP, RAID_WARN, RAID_STEP, RAID_R, BALL_SPEED, BALL_TIME, BALL_R, BALL_POP_R, rollBall, IMMUNE, ITEMS, TIME_LIMITS, MAPS, EMPTY, CHUNK, Q, CQ, FIX,
-    rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
+    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_NEAR, RAID_FAR, RAID_WARN, RAID_STEP, RAID_R, BALL_SPEED, BALL_TIME, BALL_R, BALL_POP_R, rollBall, IMMUNE, ITEMS, TIME_LIMITS, MAPS, TEAMS, MAX_PLAYERS, EMPTY, CHUNK, Q, CQ, FIX,
+    rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, codeOf, codeTeam, codeSwap, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
   };
 });

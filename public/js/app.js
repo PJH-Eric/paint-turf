@@ -31,7 +31,7 @@
     const hero = h('canvas.hero', { 'aria-hidden': 'true' });
     const lobbyUrl = hubUrl();
     const el = h('div.page.home', {}, hero,
-      h('div.home-in', {}, h('h1.logo', { t: 'title' }), h('p.tag', { t: 'tagline' }),
+      h('div.home-in', {}, h('div.crew', { 'aria-hidden': 'true' }, [2, 0, 1, 3].map(t => Art.face(Art.LOOKS[t * 2], t, 58))), h('h1.logo', { t: 'title' }), h('p.tag', { t: 'tagline' }),
         h('div.home-main', {}, U.btn('home.solo', solo, 'main.big'), U.btn('home.online', () => root.Online.enter(), 'big.alt')),
         h('div.home-sub', {}, U.btn('home.how', how, 'ghost'), U.btn('home.rec', records, 'ghost'), lobbyUrl ? h('a.btn.ghost', { href: lobbyUrl, t: 'home.lobby' }) : null)));
     requestAnimationFrame(() => paintHero(hero));
@@ -40,11 +40,11 @@
   /* 首頁背景：真的用遊戲的繪圖層塗出一塊畫布 */
   function paintHero(cv) {
     if (!cv.isConnected) return;
-    const s = Game.localSession({ size: 3, level: 'hard', map: 'meadow', time: 60, items: false, name: '', look: Store.profile.look, seed: 20 });
+    const s = Game.localSession({ teams: [2, 2, 2, 2], level: 'hard', map: 'meadow', time: 60, items: false, name: '', look: Store.profile.look, seed: 20 });
     const brains = s.view.players.map((p, i) => root.AI.createBrain('hard', 40 + i)); s.view.count = 0.01;
     for (let i = 0; i < 330; i++) { const inp = {}; s.view.players.forEach((p, k) => { inp[k] = root.AI.think(brains[k], s.view, p, R.DT); }); R.step(s.view, inp, R.DT); }
     s.view.players.forEach(p => { p.rx = p.x; p.ry = p.y; p.vx = p.vy = 0; p.stun = p.frozen = p.bubble = p.immune = 0; });
-    const c = { rx: 0, ry: 1 }, v = Object.assign({}, s.view, { players: s.view.players.concat([Object.assign({}, s.view.players[0], c, { gone: true, slot: 99 })]), items: [{ id: 1, k: 'bomb', x: -4, y: 3.4 }, { id: 2, k: 'dash', x: 4.6, y: -2 }] });
+    const c = { rx: 0, ry: 1 }, v = Object.assign({}, s.view, { players: [Object.assign({}, s.view.players[0], c, { gone: true })], items: [{ id: 1, k: 'bomb', x: -4, y: 3.4 }, { id: 2, k: 'dash', x: 4.6, y: -2 }] });
     const rd = root.Render.create(cv), go = () => { if (cv.isConnected) { rd.reset(); rd.draw(v, -1, 6, 1, 0.016, null); } else root.removeEventListener('resize', go); };
     go(); root.addEventListener('resize', go);
   }
@@ -58,11 +58,28 @@
   App.hubUrl = hubUrl;
 
   /* ---------- 單人 ---------- */
+  /** 各隊人數：四個隊色各有加減鈕，不會按出無法開始的組合 */
+  function teamPick(sizes, onChange) {
+    const total = () => sizes.reduce((a, b) => a + b, 0), sum = h('span');
+    const rows = sizes.map((_, t) => {
+      const n = h('b.tp-n', { 'aria-live': 'polite' }), set = d => { sizes[t] += d; paint(); onChange(sizes.slice()); };
+      const note = h('small', { t: t ? 'solo.out' : 'solo.yours' });
+      const less = U.iconBtn('minus', 'solo.less', () => set(-1)), more = U.iconBtn('plus', 'solo.more', () => set(1));
+      return { n, note, less, more, el: h('div.tp.t' + t, { role: 'group', ta: 'team.' + t }, Art.face(t ? Art.LOOKS[t * 2 % Art.LOOKS.length] : Store.profile.look, t, 40), h('span.tp-t', {}, h('b', { t: 'team.' + t }), note), h('span.tp-c', {}, less, n, more)) };
+    });
+    function paint() {
+      const on = sizes.filter(Boolean).length;
+      rows.forEach((r, t) => { r.n.textContent = sizes[t]; r.less.disabled = sizes[t] <= (t ? 0 : 1) || (sizes[t] === 1 && on <= 2); r.more.disabled = total() >= R.MAX_PLAYERS; r.el.classList.toggle('none', !sizes[t]); r.note.hidden = t > 0 && sizes[t] > 0; });
+      U.setText(sum, 'solo.total', { n: total(), max: R.MAX_PLAYERS });
+    }
+    paint();
+    return h('div.field.teams', {}, h('div.field-l', {}, h('span', { t: 'solo.size' }), sum), h('div.tps', {}, rows.map(r => r.el)));
+  }
   function solo() {
     const s = Store.solo, save = (k, v) => { s[k] = v; Store.save('solo'); };
     App.show('solo', () => h('div.page.solo', {}, App.bar('solo.title', App.home),
       h('div.form', {},
-        U.seg('solo.size', [1, 2, 3, 4].map(v => ({ v, t: 'solo.vs', vars: { n: v } })), s.size, v => save('size', v)),
+        teamPick(Game.teamSizes(s.teams), v => save('teams', v)),
         U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), s.level, v => save('level', v)),
         U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), s.map, v => save('map', v)),
         U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), s.time, v => save('time', v)),
@@ -73,7 +90,7 @@
     const s = Game.localSession(Object.assign({ name: App.name(), look: Store.profile.look }, Store.solo));
     App.show('game', () => { const box = h('div.game-host'); Game.mount(box, s, { again: play, home: App.home, leave: () => { if (Game.over) App.home(); else { Game.setPaused(true); const d = U.confirm('game.leave', 'pause.homeq', 'game.leave', App.home); watchClose(d); } } }); return box; });
     Game.firstCount();
-    root.GameAnalytics.start({ mode: 'ai', difficulty: Store.solo.level, players: Store.solo.size * 2, variant: Store.solo.map }, s.matchId);
+    root.GameAnalytics.start({ mode: 'ai', difficulty: Store.solo.level, players: s.view.players.length, variant: Store.solo.map }, s.matchId);
   }
   function watchClose(d) { const c = d.close; const t = setInterval(() => { if (!d.el.isConnected) { clearInterval(t); if (Game.on && !Game.over) Game.setPaused(false); } }, 80); return c; }
 
