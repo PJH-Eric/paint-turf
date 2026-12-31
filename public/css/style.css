@@ -443,3 +443,8 @@ body[data-screen=home] .sc-track.h { display: none; }
 html, body { height: 100dvh; }
 #app { position: fixed; inset: 0; height: 100dvh; }
 #screen, .game-host, .game, .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* 手機移除小地圖與 +/- 按鈕，縮放改雙指捏合；平板/桌機保留 */
+@media (max-width: 600px), (max-height: 480px) and (max-width: 900px) {
+  .minimap, .zoom { display: none; }
+}
