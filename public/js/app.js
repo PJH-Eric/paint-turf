@@ -77,7 +77,10 @@
     const ui = { seats: h('div.seats', { role: 'list' }), count: h('small') };
     const change = (t, d) => { sizes[t] += d; save('teams', sizes.slice()); paint(); };
     function paint() {
-      const n = total(), addable = n < R.MAX_PLAYERS, cards = [];
+      const n = total(), cards = [];
+      /* 空位總數＝上限－現有人數，依序分配給已有人的隊伍、再給新隊伍，總格數不超過上限 */
+      const empties = [0, 0, 0, 0], order = sizes.map((c, t) => t).sort((x, y) => (sizes[y] > 0) - (sizes[x] > 0) || x - y);
+      for (let i = 0; i < R.MAX_PLAYERS - n; i++) empties[order[i % order.length]]++;
       sizes.forEach((c, t) => {
         if (t === 0) cards.push(h('div.seat.t0.me', { role: 'listitem' }, h('div.seat-b', { title: App.name() }, h('span.seat-pic', {}, Art.face(Store.profile.look, 0, 96, { happy: true }), h('i.crown', { 'aria-hidden': 'true', html: Art.ICON.star })), h('b', { text: App.name() }), h('small', { t: 'pl.you' }))));
         const ai = t ? c : c - 1;
@@ -86,7 +89,7 @@
           const body = [h('span.seat-pic', {}, Art.face(look, t, 96), h('i.ai', { text: 'AI' }), fn ? h('i.more', { 'aria-hidden': 'true', html: Art.ICON.close }) : null), h('b', { t: 'look.' + look }), h('small', { t: 'lv.' + s.level })];
           cards.push(h('div.seat.t' + t, { role: 'listitem' }, fn ? h('button.seat-b', { type: 'button', ta: 'solo.less', on: U.click(fn) }, body) : h('div.seat-b', {}, body)));
         }
-        if (addable) cards.push(h('div.seat.none.t' + t, { role: 'listitem' }, h('button.seat-b', { type: 'button', ta: 'solo.more', on: U.click(() => change(t, 1)) }, h('span', { html: Art.ICON.plus }))));
+        for (let k = 0; k < empties[t]; k++) cards.push(h('div.seat.none.t' + t, { role: 'listitem' }, h('button.seat-b', { type: 'button', ta: 'solo.more', on: U.click(() => change(t, 1)) }, h('span', { html: Art.ICON.plus }))));
       });
       ui.seats.replaceChildren(...cards);
       U.setText(ui.count, 'solo.total', { n, max: R.MAX_PLAYERS });
