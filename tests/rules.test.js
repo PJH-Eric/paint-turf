@@ -104,6 +104,18 @@ test('泡泡陷阱：只抓對手、會飄、噴出顏料、保護時間不觸�
   assert.deepEqual(v.traps, s.traps); assert.equal(v.players[0].giant, 2);
 });
 
+test('道具數量跟著人數增加，而且一直有掉在玩家附近的', () => {
+  for (const n of [2, 4, 8]) {
+    let made = 0, near = 0, most = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = mk(n, { seed, timeLimit: 60 }); go(s);
+      for (let i = 0; i < 1500; i++) { R.step(s, {}, R.DT); most = Math.max(most, s.items.length); for (const e of s.events) if (e.t === 'item') { made++; if (s.players.some(p => Math.hypot(p.x - e.x, p.y - e.y) < 9.5)) near++; s.items.shift(); } }
+    }
+    const each = made / 10 / n / (1500 * R.DT / 60);
+    assert.ok(each > 10 && each < 14, n + ' 人每人每分鐘 ' + each); assert.ok(near / made > 0.45, n + ' 人附近比例 ' + near / made); assert.ok(most <= n * 2 + 2);
+  }
+});
+
 test('換色彈：往面對的方向拋、飛越障礙物、只換敵色、碰到對手就落地、不會讓人停住', () => {
   const at = (s, x, y, r, t) => { const v = [t, Math.round(x * R.FIX), Math.round(y * R.FIX), Math.round(r * R.FIX)]; R.stamp(s.canvas, ...v); s.canvas.strokes.push(...v); };
   const fire = (deg, prep) => { const s = mk(2, { items: false, seed: 3 }); go(s); const [a, b] = s.players, r = deg * Math.PI / 180; a.fx = Math.cos(r); a.fy = Math.sin(r); b.x = 60; if (prep) prep(s, a, b); b.sx = b.x; b.sy = b.y; a.item = 'shot'; const x = a.x, y = a.y, before = s.canvas.area.slice(), ev = run(s, { 0: { use: true } }, 1.2).filter(e => e.t === 'burst'); assert.equal(ev.length, 1); assert.equal(s.shots.length, 0); return { s, a, b, x, y, before, e: ev[0] }; };

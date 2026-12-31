@@ -41,12 +41,13 @@
   const RAID_R = 1.9, RAID_STUN = 1.2;
   const BALL_SPEED = 9, BALL_TIME = 3;     /* 彈跳球：碰到障礙物或對手會反彈 */
   const BALL_R = 0.35, BALL_PAINT_R = 0.55, BALL_POP_R = 1.2;   /* 碰撞、沿路塗色、結束時炸開的半徑 */
-  const ITEM_EVERY = 3.2;
+  const ITEM_EVERY = 5;         /* 每人每幾秒有一個道具；全場間隔要除以人數，人多才不會搶不到 */
+  const ITEM_NEAR = 0.5;        /* 掉在某位玩家附近（畫面內）的機率，其餘掉在兩隊之間 */
   const ITEM_FAR = 26;          /* 離所有人都這麼遠的道具會消失，免得遠方堆滿撿不到的道具 */
   const CHUNK = 8, Q = 4, CQ = CHUNK * Q;   /* 區塊邊長、每單位網點數、區塊網點數 */
   const FIX = 32;               /* 蓋印座標的量化倍率 */
   const ITEMS = ['bomb', 'dash', 'freeze', 'trap', 'giant', 'shot', 'raid', 'ball'];
-  const WEIGHT = { raid: 1 }, COMMON = 3;               /* 出現機率：空襲只有其他道具的三分之一 */
+  const WEIGHT = { raid: 0.5 }, COMMON = 3;             /* 出現機率：空襲只有其他道具的六分之一 */
   const TIME_LIMITS = [60, 90, 120];
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
   const EMPTY = 2;              /* 畫布取樣值：0／1 = 隊伍，2 = 空白 */
@@ -299,7 +300,7 @@
   const WEIGHTS = ITEMS.map(k => WEIGHT[k] || COMMON), TOTAL = WEIGHTS.reduce((a, b) => a + b, 0);
   function pickItem(s) { let v = s.rand() * TOTAL, i = 0; while (i < ITEMS.length - 1 && (v -= WEIGHTS[i]) >= 0) i++; return ITEMS[i]; }
 
-  /** 道具多半掉在兩隊之間，讓無限大的世界裡還是會碰頭 */
+  /** 道具一半掉在兩隊之間，讓無限大的世界裡還是會碰頭；一半掉在某位玩家附近，隨時有得撿 */
   function spawnItem(s) {
     const alive = s.players.filter(p => !p.gone);
     const pick = l => l[Math.floor(s.rand() * l.length)];
@@ -307,8 +308,8 @@
       const a = pick(alive), foes = alive.filter(p => p.team !== a.team);
       const b = foes.length ? pick(foes) : a;
       const far = Math.hypot(a.x - b.x, a.y - b.y);
-      const mid = far < 40 ? 0.5 : 14 / far;
-      const ang = s.rand() * Math.PI * 2, rad = 1 + s.rand() * 6;
+      const near = s.rand() < ITEM_NEAR, mid = near ? 0 : far < 40 ? 0.5 : 14 / far;
+      const ang = s.rand() * Math.PI * 2, rad = near ? 4 + s.rand() * 5 : 1 + s.rand() * 6;
       const x = r2(a.x + (b.x - a.x) * mid + Math.cos(ang) * rad), y = r2(a.y + (b.y - a.y) * mid + Math.sin(ang) * rad);
       if (blocked(s, x, y, 0.5) || s.items.some(i => Math.hypot(i.x - x, i.y - y) < 1.5)) continue;
       if (s.players.some(p => !p.gone && Math.hypot(p.x - x, p.y - y) < 2.5)) continue;
@@ -375,9 +376,9 @@
     flyBalls(s, dt);
     if (s.itemsOn) {
       s.itemT -= dt;
-      if (s.itemT <= 0) { s.itemT = ITEM_EVERY; 
+      if (s.itemT <= 0) { s.itemT = ITEM_EVERY / Math.max(2, s.players.filter(p => !p.gone).length); 
         s.items = s.items.filter(i => s.players.some(p => !p.gone && Math.hypot(p.x - i.x, p.y - i.y) < ITEM_FAR));
-        if (s.items.length < s.players.length + 2) spawnItem(s);
+        if (s.items.length < s.players.length * 2 + 2) spawnItem(s);
       }
     }
     const was = Math.ceil(s.timeLeft);

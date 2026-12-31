@@ -100,8 +100,8 @@
 
   function buildBoard() {
     G.cards = G.view.players.map(p => {
-      const c = { nm: h('b', { text: nameOf(p) }), a: h('span.cd-a'), s: h('small'), it: h('span.cd-i') };
-      const inner = [Art.face(p.look, p.team, 36), h('span.cd-t', {}, c.nm, c.s), c.it, c.a];
+      const c = { rk: h('span.cd-r'), at: p.slot, nm: h('b', { text: nameOf(p) }), a: h('span.cd-a'), s: h('small'), it: h('span.cd-i') };
+      const inner = [c.rk, Art.face(p.look, p.team, 36), h('span.cd-t', {}, c.nm, c.s), c.it, c.a];
       c.el = G.session.me < 0
         ? h('button.card.t' + p.team, { type: 'button', role: 'listitem', on: U.click(() => { G.follow = p.slot; }) }, inner)
         : h('div.card.t' + p.team + (p.slot === G.session.me ? '.me' : ''), { role: 'listitem' }, inner);
@@ -110,20 +110,34 @@
     });
   }
 
+  /** 依塗色量即時排名：同分維持原本順序，不會來回跳。用 order 換位，鍵盤焦點與正在按的卡片不受影響 */
+  function rank() {
+    const n = i => area(G.view.players[i].painted), list = G.cards.map((c, i) => i).sort((a, b) => n(b) - n(a) || G.cards[a].at - G.cards[b].at);
+    const moved = list.some((i, k) => G.cards[i].at !== k), slide = moved && G.open && !G.render.opts.reduce;
+    const old = slide ? G.cards.map(c => c.el.getBoundingClientRect()) : null;
+    list.forEach((i, k) => { const c = G.cards[i]; c.at = k; c.el.style.order = k; put('r' + i, c.rk, String(1 + list.filter(j => n(j) > n(i)).length)); });
+    if (slide) G.cards.forEach((c, i) => {
+      const r = c.el.getBoundingClientRect(), x = old[i].left - r.left, y = old[i].top - r.top;
+      if (x || y) c.el.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    });
+  }
+
   function bind() {
     G.off = [];
     const on = (t, e, f, o) => { t.addEventListener(e, f, o); G.off.push(() => t.removeEventListener(e, f, o)); };
     const typing = e => /INPUT|TEXTAREA/.test(e.target.tagName) || U.stack.length;
     const DIR = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+    /* 對局中空白鍵只用來放道具：剛按過的 ＋／－ 等按鈕還留著焦點，不能讓它們跟著被按；鍵盤要按按鈕用 Enter */
+    const space = e => e.code === 'Space' && G.session.me >= 0 && !e.target.closest('.lang-menu');
     on(doc, 'keydown', e => {
       if (typing(e) || e.isComposing || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;            /* 不攔瀏覽器自己的快捷鍵 */
       if (DIR[e.code]) { G.keys[DIR[e.code]] = true; e.preventDefault(); }
       else if (/^[+=]$/.test(e.key)) zoom(1); else if (/^[-_]$/.test(e.key)) zoom(-1);
-      else if (e.code === 'Space' && !e.repeat && (e.target === doc.body || !e.target.closest('button') || e.target.closest('.use'))) { e.preventDefault(); use(); }
+      else if (space(e)) { e.preventDefault(); if (!e.repeat) use(); }
       else if (e.code === 'Escape' && G.session.kind === 'solo' && !G.over) pause();
     });
-    on(doc, 'keyup', e => { if (DIR[e.code]) G.keys[DIR[e.code]] = false; });
+    on(doc, 'keyup', e => { if (DIR[e.code]) G.keys[DIR[e.code]] = false; else if (!typing(e) && space(e)) e.preventDefault(); });
     on(root, 'blur', () => { G.keys = {}; });
     on(doc, 'visibilitychange', () => { G.keys = {}; if (doc.hidden && G.session.kind === 'solo' && !G.over && !G.session.paused) pause(); });
     on(G.cv, 'wheel', e => { e.preventDefault(); if (!U.stack.length) zoom(-Math.max(-1, Math.min(1, e.deltaY / 100))); }, { passive: false });
@@ -227,6 +241,7 @@
       if (G.shown['i' + i] !== p.item) { G.shown['i' + i] = p.item; c.it.replaceChildren(...(p.item ? [Art.itemIcon(p.item, 22)] : [])); }
       c.el.classList.toggle('top', p.painted === top && top > 0); c.el.classList.toggle('on', s.me < 0 && G.follow === i);
     });
+    rank();
   }
 
   /** 撿到道具時，在按鈕旁說明名稱、效果和怎麼用；幾秒後收成只剩名稱 */

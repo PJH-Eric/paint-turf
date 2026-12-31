@@ -66,6 +66,12 @@ async function solo(b, url) {
   await p.mouse('mouseReleased', 600, 400); await sleep(60);
   await p.mouse('mousePressed', 500, 500); await p.mouse('mouseMoved', 400, 500); await sleep(600); check(await p.eval(F + '.players[0].vx<-4'), 'solo 拖曳不能動'); await p.mouse('mouseReleased', 400, 500);
   await p.eval(F + ".players[0].item='bomb'"); await sleep(150); check(await p.eval("!document.querySelector('.use-tip').hidden"), '拿到道具沒有說明'); await p.press('Space'); await sleep(150); check(await p.eval(F + '.players[0].item===null'), 'solo 空白鍵不能用道具'); await sleep(150); check(await p.eval("document.querySelector('.use-tip').hidden"), '用掉道具後說明沒收起');
+  const space = async () => { await p.cmd('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ', text: ' ', windowsVirtualKeyCode: 32 }); await p.cmd('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Space', key: ' ', windowsVirtualKeyCode: 32 }); };
+  for (const k of ['game.zoomin', 'game.zoomout', 'settings']) { await p.tap(k); await sleep(120); if (k === 'settings') { await p.press('Escape'); await sleep(200); } await p.eval(F + ".players[0].item='bomb'"); const z = await p.eval(Z); await space(); await sleep(150); check(await p.eval(F + ".players[0].item===null&&!document.querySelector('.mask')&&" + Z + '===' + z), '按過 ' + k + ' 後空白鍵不只用道具'); }
+  await p.eval(Z + '=1;Game.applySettings()');
+  const order = "[...document.querySelectorAll('.card')].sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(c=>c.classList.contains('me')+c.querySelector('.cd-r').textContent).join()";
+  for (const [mine, want] of [[90000, 'true1,false2'], [0, 'false1,true2']]) { await p.eval(F + '.players[0].painted=' + mine + ';' + F + '.players[1].painted=40000'); await sleep(450); const got = await p.eval(order); check(got === want, '資訊欄排名沒有即時變動：' + got); }
+  await p.eval(F + '.players[0].painted=' + F + '.players[1].painted=100');
   await p.eval(F + ".players[0].item='dash'"); await sleep(150); await p.click('.use'); await sleep(100); check(await p.eval(F + '.players[0].dash>0'), 'solo 道具鈕無效');
   await p.press('Escape'); await sleep(100); const t = await p.eval(F + '.timeLeft'); await sleep(500); check(await p.eval(F + '.timeLeft') === t, 'solo 暫停沒停');
   await p.press('Escape'); await sleep(300); check(await p.eval(F + '.timeLeft') < t, 'solo Esc 沒恢復');
