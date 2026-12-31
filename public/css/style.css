@@ -465,3 +465,14 @@ html, body { height: 100dvh; }
   .big .res-list { grid-auto-columns: minmax(0, 1fr); }
   .dialog.res .dialog-foot .btn { flex: 1 1 0; }
 }
+
+/* 結算玩家列：名字與「你」徽章同一行不重疊，名字完整顯示 */
+.res-list .who { flex-wrap: nowrap; min-width: 0; }
+.res-list .who b { white-space: nowrap; overflow: visible; }
+.res-list em.you { flex: none; }
+@media (max-width: 700px) {
+  .big .res-list li { gap: 4px; padding-inline: 6px 8px; font-size: 12.5px; }
+  .big .res-list li > canvas { width: 22px !important; height: 22px !important; }
+  .big .res-list .no { min-width: 14px; font-size: 12px; }
+  .res-list em.you { padding: 0 5px; font-size: 11px; }
+}
