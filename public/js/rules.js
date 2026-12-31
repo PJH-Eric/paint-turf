@@ -48,7 +48,7 @@
   const FIX = 32;               /* 蓋印座標的量化倍率 */
   const ITEMS = ['bomb', 'dash', 'freeze', 'trap', 'giant', 'shot', 'raid', 'ball'];
   const WEIGHT = { raid: 0.5 }, COMMON = 3;             /* 出現機率：空襲只有其他道具的六分之一 */
-  const TIME_LIMITS = [60, 90, 120];
+  const TIME_LIMITS = [60, 120, 180];
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
   const TEAMS = 4, MAX_PLAYERS = 16;
   const EMPTY = 4;              /* 畫布取樣值：0–3 = 隊伍，4 = 空白 */
@@ -186,7 +186,7 @@
     const s = {
       version: VERSION, seed: opt.seed, map, teams: lay.teams, clear: lay.clear, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], balls: [], itemSeq: 1,
       itemsOn: opt.items !== false, itemT: 2, rand,
-      timeLimit: TIME_LIMITS.indexOf(opt.timeLimit) >= 0 ? opt.timeLimit : 90,
+      timeLimit: TIME_LIMITS.indexOf(opt.timeLimit) >= 0 ? opt.timeLimit : 120,
       timeLeft: 0, phase: 'countdown', count: COUNTDOWN, events: [], result: null
     };
     s.timeLeft = s.timeLimit;

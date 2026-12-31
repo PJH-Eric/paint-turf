@@ -54,7 +54,7 @@ test('權威對局：輸入限幅、觀戰者與偽造訊息無效、結果由�
   r.say('s', 'input', { x: 1, y: 0 }); r.say('a', 'input', { x: 999, y: 'x', painted: 5000 }); r.say('a', 'result', { winner: 0 }); r.say('b', 'settings', { set: { time: 60 } });
   r.pass(1000); const v = g.state.players[0].x - x; assert.ok(v > 3 && v < 5, String(v)); assert.equal(g.state.players[1].x, 6.5);
   for (const bad of [null, 5, [], { type: 'input' }, { type: 'kick', pid: {} }, { type: 'settings', set: 'x' }, { type: 'removeai', seat: -1 }, { type: 'ailevel', seat: '__proto__' }, { type: '__proto__' }, { type: 'join', room: {}, token: [] }, { type: 'lobbychat', op: {} }]) r.hub.handle('a', bad);
-  for (let i = 0; i < 95; i++) { r.say('a', 'input', { x: i % 2 ? 1 : -1, y: 0.3 }); r.say('b', 'input', { x: 0, y: i % 2 ? 1 : -1 }); r.pass(1000); }
+  for (let i = 0; i < 125; i++) { r.say('a', 'input', { x: i % 2 ? 1 : -1, y: 0.3 }); r.say('b', 'input', { x: 0, y: i % 2 ? 1 : -1 }); r.pass(1000); }
   const res = r.last('a', 'result'); assert.ok(res.result.winner >= -1); assert.equal(res.id, r.last('a', 'start').id); assert.equal(r.of('a', 'result').length, 1); assert.equal(r.room('a').playing, false);
   begin(r); assert.notEqual(r.last('a', 'start').id, res.id); assert.equal(r.last('a', 'snap').s.ph, 'countdown');
 });
@@ -101,7 +101,7 @@ test('聊天：限速、消毒、對局中觀戰頻道分開；大廳聊天私�
 });
 test('在線人數、房間上限、名稱清理', () => {
   const r = duo(); r.in('c'); assert.equal(r.last('c', 'online').n, 3); r.hub.disconnect('b'); assert.equal(r.last('c', 'online').n, 2);
-  r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 16, '座位數固定'); assert.equal(q.settings.time, 90); assert.equal(q.settings.items, false);
+  r.say('a', 'settings', { set: { max: 2, time: 77, map: 'x', items: false } }); const q = r.room('a'); assert.equal(q.seats.length, 16, '座位數固定'); assert.equal(q.settings.time, 120); assert.equal(q.settings.items, false);
   for (let i = 0; i < 6; i++) r.say('a', 'addai'); assert.equal(new Set(r.room('a').seats.filter(s => s.kind !== 'empty').map(s => s.look)).size, 8);
   assert.equal(cleanName('<b>壞"人</b>'), 'b壞人/b'); assert.equal(cleanName('一二三四五六七八九十十一'), '一二三四五六七八九十');
 });
