@@ -48,7 +48,6 @@
       e.used = tick;
       for (; e.n < list.length; e.n++) {
         const i = list[e.n], t = R.codeTeam(st[i]), x = (st[i + 1] / R.FIX - cx * R.CHUNK) * px, y = (st[i + 2] / R.FIX - cy * R.CHUNK) * px, r = st[i + 3] / R.FIX * px;                    /* 表面多畫 0.8px，蓋掉舊顏色邊緣的反鋸齒殘線 */
-        e.mainC.globalCompositeOperation = e.darkC.globalCompositeOperation = R.codeSwap(st[i]) ? 'source-atop' : 'source-over';     /* 換色只畫在已有顏料的地方 */
         e.mainC.fillStyle = e.pat[t]; e.mainC.beginPath(); e.mainC.arc(x, y, r + 0.8, 0, 7); e.mainC.fill();
         e.darkC.fillStyle = mini ? Art.TEAM[t].deep : Art.TEAM[t].dark; e.darkC.beginPath(); e.darkC.arc(x, y, r + grow, 0, 7); e.darkC.fill();
       }
@@ -403,24 +402,39 @@
     if (a === Infinity) { a = -8; b = 8; e = -5; g = 5; }
     const cx = (a + b) / 2, cy = (e + g) / 2, k = Math.min(w / (b - a + 5), h / (g - e + 5), 14);
     const X = x => (x - cx) * k + w / 2, Y = y => (y - cy) * k + h / 2;
-    /* 場景底色與障礙物 */
     const bx0 = Math.floor(cx - w / 2 / k), bx1 = Math.ceil(cx + w / 2 / k), by0 = Math.floor(cy - h / 2 / k), by1 = Math.ceil(cy + h / 2 / k), wide = (bx1 - bx0) * (by1 - by0) > 60000;
     if (!wide) Scene.ground(c, view.map, { sx: X, sy: Y, ts: k, x0: bx0, x1: bx1, y0: by0, y1: by1 }, true);
-    /* 顏料：深色描邊與表面各畫在透明圖層上再疊上去；換色只畫在已有顏料的地方 */
-    for (const pass of [1, 0]) {
+    const u = Math.max(1, w / 520), edge = 2.2 * u, least = 1.5 * u;      /* 分享圖比較大，邊框與擺設跟著放大 */
+    /* 顏料各畫在透明圖層：full＝整片輪廓（白邊與影子），main＝各隊顏色 */
+    function sheet(grow, color) {
       const q = document.createElement('canvas'), l = q.getContext('2d'); q.width = cv.width; q.height = cv.height; l.scale(d, d);
-      let code = -1; l.beginPath();
+      let code = -1; const seen = new Set(); l.fillStyle = color; l.beginPath();
       for (let i = 0; i < st.length; i += 4) {
-        const x = X(st[i + 1] / F), y = Y(st[i + 2] / F), r = Math.max(1.3, st[i + 3] / F * k) + pass * 1.2;
+        const x = X(st[i + 1] / F), y = Y(st[i + 2] / F), r = Math.max(least, st[i + 3] / F * k) + grow;
         if (x < -r || y < -r || x > w + r || y > h + r) continue;
-        if (st[i] !== code) { if (code >= 0) l.fill(); code = st[i]; l.globalCompositeOperation = R.codeSwap(code) ? 'source-atop' : 'source-over'; l.fillStyle = Art.TEAM[R.codeTeam(code)][pass ? 'deep' : 'main']; l.beginPath(); }
+        if (color) { const key = Math.round(x * 2) * 65536 + Math.round(y * 2) * 16 + Math.min(15, Math.round(r)); if (seen.has(key)) continue; seen.add(key); }     /* 輪廓只有一種顏色，重疊的不用再畫 */
+        if (!color && st[i] !== code) { if (code >= 0) l.fill(); code = st[i]; l.fillStyle = Art.TEAM[R.codeTeam(code)].main; l.beginPath(); }
         l.moveTo(x + r, y); l.arc(x, y, r, 0, 7);
       }
-      if (code >= 0) l.fill();
-      c.drawImage(q, 0, 0, w, h);
+      l.fill(); return q;
     }
-    if (!wide) rocks(c, view, X, Y, k, bx0, bx1, by0, by1);
-    marks(c, view, null, X, Y, k, w, h, null);
+    const full = sheet(edge, '#fffaf0');
+    if (!wide) decor(c, view, X, Y, k, bx0, bx1, by0, by1, full, d, u);
+    c.save(); c.shadowColor = 'rgba(58,38,54,.38)'; c.shadowOffsetY = 3 * u * d; c.shadowBlur = 3 * u * d; c.drawImage(full, 0, 0, w, h); c.restore();
+    c.drawImage(sheet(0, ''), 0, 0, w, h);
+  }
+  /** 總覽的擺設：縮很小時只在空地上稀疏點綴，不蓋住顏料 */
+  function decor(c, view, X, Y, k, x0, x1, y0, y1, full, d, u) {
+    const W = full.width, H = full.height, px = full.getContext('2d').getImageData(0, 0, W, H).data, list = [], used = [];
+    const free = (x, y) => { const p = Math.round(x * d), q = Math.round(y * d); return p < 0 || q < 0 || p >= W || q >= H || !px[(q * W + p) * 4 + 3]; };
+    for (let q = Math.floor(y0 / R.CHUNK); q <= Math.floor(y1 / R.CHUNK); q++) for (let p = Math.floor(x0 / R.CHUNK); p <= Math.floor(x1 / R.CHUNK); p++) list.push(...R.rocksIn(view, p, q));
+    for (const b of list.sort((m, n) => n.r - m.r || noise(m.id, 7) - noise(n.id, 7))) {
+      const r = Math.max(9 * u, Math.min(14 * u, b.r * k * 1.3)), x = X(b.x), y = Y(b.y);
+      if (used.some(e => Math.hypot(e.x - x, (e.y - y) * 1.2) < 74 * u)) continue;
+      let ok = true; for (let i = -1; i < 2 && ok; i++) for (let j = -3; j < 2; j++) if (!free(x + i * r * 1.2, y + j * r * 0.75)) { ok = false; break; }
+      if (ok) used.push({ x, y, r, b });
+    }
+    for (const { x, y, r, b } of used.sort((m, n) => m.y - n.y)) { const z = r / 22; c.drawImage(prop(view.map, b), x - 36 * z, y - 72 * z, 72 * z, 96 * z); }
   }
 
   root.Render = { create, minimap, radar };

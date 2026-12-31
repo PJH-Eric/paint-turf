@@ -99,10 +99,10 @@
     if (p.item === 'trap') return b.held > 5 || (mark(s, Math.floor(p.x), Math.floor(p.y)) === p.team && s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < 7));
     /* 空襲隨機砸在四周：附近有對手就用，等不到也不一直留著 */
     if (p.item === 'raid') return b.held > 4 || s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < Rules.RAID_FAR);
-    if (p.item === 'shot') {      /* 落點圈內有夠多對手的顏料才發射 */
+    if (p.item === 'shot') {      /* 落點圈內夠划算才發射：對手的顏料算兩分，空地算一分 */
       const X = p.x + p.fx * Rules.SHOT_RANGE, Y = p.y + p.fy * Rules.SHOT_RANGE; let g = 0;
-      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const v = Rules.teamAt(s, X + x, Y + y); if (v !== p.team && v !== Rules.EMPTY) g++; }
-      return g >= 13 || (b.held > 5 && g >= 6) || b.held > 10;
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const v = Rules.teamAt(s, X + x, Y + y); if (v !== p.team) g += v === Rules.EMPTY ? 1 : 2; }
+      return g >= 30 || (b.held > 4 && g >= 18) || b.held > 10;
     }
     const r = p.item === 'bomb' ? Rules.BOMB_R : Rules.FREEZE_R;
     const near = s.players.some(o => o.team !== p.team && !o.gone && !o.immune && !Rules.held(o) && Math.hypot(o.x - p.x, o.y - p.y) < r * 0.9);

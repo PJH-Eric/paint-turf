@@ -381,7 +381,7 @@
     const hero = res.players[me ? me.slot : res.mvp];
     G.dlg.title.after(h('p.res-sub', {}, h('span', { t: 'map.' + res.map }), h('span', { t: 'sec', v: { n: res.timeLimit } })));
     G.dlg.title.parentNode.append(Art.canvas(84, (c, z) => Art.monster(c, z / 2, z * 0.93, z * 0.84, hero.look, hero.team, { happy: true, t: 1 }), 'res-hero'));
-    const paintMap = () => { if (G) root.Render.minimap(pic, G.view); };
+    let drawn = 0; const paintMap = () => { if (G && pic.clientWidth !== drawn) { drawn = pic.clientWidth; root.Render.minimap(pic, G.view); } };      /* 版面沒變就不重畫 */
     paintMap(); requestAnimationFrame(paintMap);
   }
 

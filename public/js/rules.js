@@ -20,8 +20,7 @@
   const DASH_SPEED = 7.4;
   const RADIUS = 0.36;          /* 碰撞半徑 */
   const PAINT_R = 0.62;         /* 走路的筆刷半徑 */
-  const STAMP_GAP = 0.28;       /* 每走這麼遠蓋一次印，肉眼看起來是連續筆觸 */
-  const DASH_PAINT_R = 1.35;
+  const STAMP_GAP = 0.24;       /* 每走這麼遠蓋一次印，肉眼看起來是連續筆觸 */
   const BOMB_R = 2.7;
   const FREEZE_R = 4.2;
   const STUN = 1.2;             /* 被油漆炸彈潑到 */
@@ -52,9 +51,8 @@
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
   const TEAMS = 4, MAX_PLAYERS = 16;
   const EMPTY = 4;              /* 畫布取樣值：0–3 = 隊伍，4 = 空白 */
-  /* 蓋印代碼：第 1、3 個位元是隊伍，第 2 個位元是「換色」；兩隊時和舊版的 0–3 完全相同 */
-  const codeOf = (team, swap) => (team & 1) | (swap ? 2 : 0) | (team & 2) << 1;
-  const codeTeam = c => (c & 1) | (c >> 1 & 2), codeSwap = c => (c & 2) > 0;
+  /* 蓋印代碼：隊伍放在第 1、3 個位元，沿用舊格式，更新期間新舊版本仍能一起玩 */
+  const codeOf = team => (team & 1) | (team & 2) << 1, codeTeam = c => (c & 1) | (c >> 1 & 2);
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -130,9 +128,9 @@
 
   /* ---------- 畫布 ---------- */
   const newCanvas = () => ({ chunks: new Map(), area: [0, 0, 0, 0], strokes: [] });
-  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；code 見 codeOf，「換色」只改已經有顏料的地方；兩端用同一支函式，結果一定相同 */
+  /** 在畫布蓋一個圓（輸入是量化後的整數），回傳新增的網點數；code 見 codeOf；兩端用同一支函式，結果一定相同 */
   function stamp(cv, code, ix, iy, ir) {
-    const swap = codeSwap(code), team = codeTeam(code);
+    const team = codeTeam(code);
     const x = ix / FIX * Q, y = iy / FIX * Q, r = ir / FIX * Q, r2 = r * r;
     let n = 0;
     for (let gy = Math.ceil(y - r - 0.5); gy + 0.5 <= y + r; gy++) {
@@ -145,7 +143,7 @@
           if (!chunk) { chunk = new Uint8Array(CQ * CQ).fill(EMPTY); cv.chunks.set(k, chunk); }
         }
         const i = (gy - cy * CQ) * CQ + gx - cx * CQ, old = chunk[i];
-        if (old === team || (swap && old === EMPTY)) continue;
+        if (old === team) continue;
         if (old !== EMPTY) cv.area[old]--;
         cv.area[team]++; chunk[i] = team; n++;
       }
@@ -198,9 +196,9 @@
     return s;
   }
 
-  function paint(s, p, x, y, r, score, swap) {
+  function paint(s, p, x, y, r, score) {
     const a = Math.round(x * FIX), b = Math.round(y * FIX), c = Math.round(r * FIX);
-    const code = codeOf(p.team, swap), n = stamp(s.canvas, code, a, b, c);
+    const code = codeOf(p.team), n = stamp(s.canvas, code, a, b, c);
     if (n) s.canvas.strokes.push(code, a, b, c);      /* 沒有改變畫布的蓋印不必記錄 */
     if (score) p.painted += n;
     return n;
@@ -258,13 +256,13 @@
     }
   }
 
-  /** 換色彈：飛到最遠或碰到對手就落地，把圈內的敵色換成自己的；不會讓人停住 */
+  /** 換色彈：飛到最遠或碰到對手就落地，把整圈塗成自己的顏色，空地也算；不會讓人停住 */
   function flyShots(s, dt) {
     s.shots = s.shots.filter(b => {
       const go = Math.min(SHOT_SPEED * dt, SHOT_RANGE - b.d);
       b.x += b.dx * go; b.y += b.dy * go; b.d += go;
       if (b.d < SHOT_RANGE - 1e-6 && !s.players.some(o => o.team !== b.team && !o.gone && Math.hypot(o.x - b.x, o.y - b.y) < 0.7)) return true;
-      paint(s, s.players[b.by], b.x, b.y, SHOT_R, true, true);
+      paint(s, s.players[b.by], b.x, b.y, SHOT_R, true);
       s.events.push({ t: 'burst', by: b.by, x: b.x, y: b.y });
       return false;
     });
@@ -386,7 +384,7 @@
       p.vx = inp.x * sp; p.vy = inp.y * sp;
       if (inp.x || inp.y) { const m = Math.hypot(inp.x, inp.y); p.fx = inp.x / m; p.fy = inp.y / m; }
       move(s, p, dt);
-      if (Math.hypot(p.x - p.sx, p.y - p.sy) >= STAMP_GAP) { p.sx = p.x; p.sy = p.y; paint(s, p, p.x, p.y, Math.max(PAINT_R, p.dash > 0 ? DASH_PAINT_R : 0, p.giant > 0 ? GIANT_PAINT_R : 0), true); }
+      if (Math.hypot(p.x - p.sx, p.y - p.sy) >= STAMP_GAP) { p.sx = p.x; p.sy = p.y; paint(s, p, p.x, p.y, p.giant > 0 ? GIANT_PAINT_R : PAINT_R, true); }
       springTrap(s, p);
       if (held(p)) continue;
       if (use) useItem(s, p);
@@ -516,6 +514,6 @@
 
   return {
     VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_NEAR, RAID_FAR, RAID_WARN, RAID_STEP, RAID_R, BALL_SPEED, BALL_TIME, BALL_R, BALL_POP_R, rollBall, IMMUNE, ITEMS, TIME_LIMITS, MAPS, TEAMS, MAX_PLAYERS, EMPTY, CHUNK, Q, CQ, FIX,
-    rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, codeOf, codeTeam, codeSwap, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
+    rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, codeOf, codeTeam, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
   };
 });
