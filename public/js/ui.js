@@ -107,7 +107,27 @@
     panel.focus({ preventScroll: true });
     return d;
   }
-  function fix() { const top = stack[stack.length - 1]; doc.getElementById('app').inert = !!top; stack.forEach(d => { d.el.inert = d !== top; }); }
+  function fix() { const top = stack[stack.length - 1]; doc.getElementById('app').inert = !!top; stack.forEach(d => { d.el.inert = d !== top; }); guardBack(); }
+  /* 手機的「上一頁」先關最上層彈窗：有彈窗時多放一筆歷史紀錄，彈窗都關掉就收回 */
+  let guard = false, skip = false;
+  function guardBack() {
+    setTimeout(() => {
+      const hs = root.history;
+      if (skip) return;
+      try {
+        if (stack.length && !guard) { hs.pushState(Object.assign({}, hs.state, { ptDialog: 1 }), ''); guard = true; }
+        else if (!stack.length && guard) { guard = false; if (hs.state && hs.state.ptDialog) { skip = true; hs.back(); } }
+      } catch (e) { guard = skip = false; }
+    });
+  }
+  root.addEventListener('popstate', () => {
+    if (skip) { skip = false; guardBack(); return; }
+    if (!guard) return;
+    guard = false;
+    const d = stack[stack.length - 1];
+    if (d && !d.locked) d.close('back');
+    guardBack();
+  });
   doc.addEventListener('keydown', e => {
     const d = stack[stack.length - 1];
     if (!d) return;

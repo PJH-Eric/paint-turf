@@ -65,7 +65,8 @@ async function solo(b, url) {
   await p.press('Escape'); await sleep(100); const t = await p.eval(F + '.timeLeft'); await sleep(500); check(await p.eval(F + '.timeLeft') === t, 'solo 暫停沒停');
   await p.press('Escape'); await sleep(300); check(await p.eval(F + '.timeLeft') < t, 'solo Esc 沒恢復');
   await p.tap('settings'); await sleep(80); const t2 = await p.eval(F + '.timeLeft'); await p.tap('language'); await p.click('.lang-o[lang=en]'); await sleep(300); check(await p.eval(F + ".timeLeft===" + t2 + "&&document.querySelector('.dialog h2').textContent==='Settings'"), 'solo 設定中切語言或暫停失敗');
-  await p.press('Escape'); await p.tap('game.leave'); await sleep(100); await p.tap('cancel'); await sleep(250); check(await p.eval('!Game.session.paused'), 'solo 取消離開後沒恢復');
+  await p.press('Escape'); await sleep(150); const here = await p.eval('location.href'); await p.tap('settings'); await sleep(150); await p.eval('history.back()'); await sleep(250); check(await p.eval("!document.querySelector('.mask')&&!Game.session.paused&&location.href===" + JSON.stringify(here)), 'solo 上一頁沒有關掉設定');
+  await p.tap('game.leave'); await sleep(100); await p.tap('cancel'); await sleep(250); check(await p.eval('!Game.session.paused'), 'solo 取消離開後沒恢復');
   await p.until("!!document.querySelector('.dialog.res')", 12000); const id = await p.eval('Game.session.matchId'); check(await p.eval('Store.records().total.games') === 1, 'solo 紀錄沒存');
   const end = await p.eval(F + '.players[0].x'); await p.key('keyDown', 'ArrowRight'); await sleep(300); await p.key('keyUp', 'ArrowRight'); check(await p.eval(F + '.players[0].x') === end && await p.eval("document.getElementById('app').inert"), 'solo 結算後還能操作');
   for (let i = 0; i < 8; i++) await p.press('Tab'); check(await p.eval("!!document.activeElement.closest('.dialog')"), 'solo 焦點跑出結算');
