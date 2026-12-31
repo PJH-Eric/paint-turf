@@ -369,7 +369,7 @@
       res.reason === 'left' ? h('p.note.warn', { t: 'res.left' }) : null,
       h('div.res-cols' + (big ? '.big' : ''), {}, pic, h('ol.res-list', { style: '--rows:' + Math.ceil(list.length / 2) }, list.map(p => h('li.t' + p.team + (p.slot === s.me ? '.me' : ''), {},
         h('i.no', { text: String(1 + list.filter(q => area(q.painted) > area(p.painted)).length) }), Art.face(p.look, p.team, 32, { happy: true }),
-        h('div.who', {}, h('b', { text: nameOf(p) }), p.slot === res.mvp && p.painted ? h('em', { t: 'res.mvp' }) : null),
+        h('div.who', {}, h('b', { text: nameOf(p) }), p.slot === s.me ? h('em.you', { t: 'pl.you' }) : null, p.slot === res.mvp && p.painted ? h('em', { t: 'res.mvp' }) : null),
         big ? h('span.n', { ta: 'res.area', v: { n: area(p.painted) }, role: 'img', text: String(area(p.painted)) }) : h('span.n', { t: 'res.area', v: { n: area(p.painted) } }))))),
       notes);
     const act = fn => () => { const d = G.dlg; G.dlg = null; if (d) d.close('act'); fn(); };
