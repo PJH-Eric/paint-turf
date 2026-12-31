@@ -14,29 +14,10 @@
 
   function ell(c, x, y, rx, ry, fill, rot) { c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
 
-  /**
-   * 腳底在 (x, y)，s 是身高（像素）。
-   * o: { fx 朝向, walk 走路相位(0 表示站著), stun, frozen, immune, t 時間, happy }
-   */
-  function monster(c, x, y, s, look, team, o) {
-    o = o || {};
-    const col = TEAM[team] || TEAM[0];
-    const w = s * 0.42, walk = o.walk || 0;
-    const bob = walk ? Math.abs(Math.sin(walk)) * s * 0.07 : Math.sin((o.t || 0) * 2.4) * s * 0.012;
-    const sq = walk ? 1 + Math.sin(walk * 2) * 0.04 : 1;
-    const fx = Math.max(-1, Math.min(1, o.fx || 0));
-    c.save();
-    c.translate(x, y);
-    ell(c, 0, 0, w * 0.95, w * 0.4, 'rgba(58,38,54,.26)');
-    /* 腳 */
-    for (const d of [-1, 1]) {
-      const lift = walk ? Math.max(0, Math.sin(walk + (d > 0 ? Math.PI : 0))) * s * 0.1 : 0;
-      ell(c, d * w * 0.45 + fx * 2, -s * 0.05 - lift, w * 0.32, s * 0.075, col.dark);
-    }
-    c.translate(0, -s * 0.07 - bob);
-    if (o.stun) c.rotate(Math.sin((o.t || 0) * 16) * 0.12);
-    const H = s * 0.8 * sq, W = w / sq;
+  const blinking = (look, t) => ((t || 0) + LOOKS.indexOf(look) * 0.7) % 3.7 < 0.12;
 
+  /** 身體與配件，原點在身體底部中央；W 是半寬、H 是身高 */
+  function torso(c, s, W, H, look, col) {
     /* 身體後面的配件 */
     if (look === 'horn') for (const d of [-1, 1]) {
       c.beginPath(); c.moveTo(d * W * 0.35, -H * 0.88); c.quadraticCurveTo(d * W * 0.95, -H * 1.0, d * W * 0.85, -H * 1.24); c.quadraticCurveTo(d * W * 1.2, -H * 0.92, d * W * 0.72, -H * 0.72); c.fillStyle = CREAM; c.fill();
@@ -66,12 +47,15 @@
     const g = c.createRadialGradient(-W * 0.35, -H * 0.72, W * 0.1, 0, -H * 0.45, W * 1.5);
     g.addColorStop(0, col.light); g.addColorStop(0.55, col.main); g.addColorStop(1, col.dark);
     c.fillStyle = g; c.fill();
-    ell(c, fx * W * 0.12, -H * 0.2, W * 0.55, H * 0.17, 'rgba(255,243,220,.32)');
     ell(c, -W * 0.45, -H * 0.8, W * 0.17, H * 0.06, 'rgba(255,255,255,.5)', -0.6);
     /* 指痕 */
     c.strokeStyle = 'rgba(58,38,54,.13)'; c.lineWidth = Math.max(1, s * 0.018);
     c.beginPath(); c.arc(W * 0.6, -H * 0.3, W * 0.2, -0.6, 1.2); c.stroke();
+  }
 
+  /** 肚子、眼睛與嘴巴 */
+  function face(c, s, W, H, fx, look, o) {
+    ell(c, fx * W * 0.12, -H * 0.2, W * 0.55, H * 0.17, 'rgba(255,243,220,.32)');
     /* 臉 */
     const ex = fx * W * 0.24, ey = -H * 0.6, up = (o.fy || 0) < -0.7;
     if (o.stun) {
@@ -79,9 +63,8 @@
       for (const d of [-1, 1]) for (const k of [-1, 1]) { c.beginPath(); c.moveTo(ex + d * W * 0.32 - W * 0.12, ey - k * W * 0.12); c.lineTo(ex + d * W * 0.32 + W * 0.12, ey + k * W * 0.12); c.stroke(); }
     } else if (!up) {
       const eyes = look === 'cyclops' ? [[0, W * 0.34]] : [[-W * 0.31, W * 0.2], [W * 0.31, W * 0.2]];
-      const blink = ((o.t || 0) + LOOKS.indexOf(look) * 0.7) % 3.7 < 0.12;
       for (const [dx, r] of eyes) {
-        if (blink) { ell(c, ex + dx, ey, r, r * 0.16, INK); continue; }
+        if (o.blink) { ell(c, ex + dx, ey, r, r * 0.16, INK); continue; }
         ell(c, ex + dx, ey, r, r * 1.12, '#fffaf0');
         ell(c, ex + dx + fx * r * 0.35, ey + r * 0.12, r * 0.56, r * 0.62, INK);
         ell(c, ex + dx + fx * r * 0.35 - r * 0.18, ey - r * 0.12, r * 0.18, r * 0.18, '#fff');
@@ -91,6 +74,40 @@
       c.strokeStyle = INK; c.lineWidth = s * 0.03; c.lineCap = 'round'; c.beginPath();
       if (o.stun) c.arc(ex, -H * 0.27, W * 0.13, Math.PI * 1.1, Math.PI * 1.9); else c.arc(ex, -H * 0.42, W * (o.happy ? 0.24 : 0.17), 0.25, Math.PI - 0.25);
       c.stroke();
+    }
+  }
+
+  /**
+   * 腳底在 (x, y)，s 是身高（像素）。
+   * o: { fx 朝向, walk 走路相位(0 表示站著), stun, frozen, immune, t 時間, happy }
+   */
+  function monster(c, x, y, s, look, team, o) {
+    o = o || {};
+    const col = TEAM[team] || TEAM[0];
+    const w = s * 0.42, walk = o.walk || 0;
+    const bob = walk ? Math.abs(Math.sin(walk)) * s * 0.07 : Math.sin((o.t || 0) * 2.4) * s * 0.012;
+    const sq = walk ? 1 + Math.sin(walk * 2) * 0.04 : 1;
+    const fx = Math.max(-1, Math.min(1, o.fx || 0));
+    c.save();
+    c.translate(x, y);
+    ell(c, 0, 0, w * 0.95, w * 0.4, 'rgba(58,38,54,.26)');
+    /* 腳 */
+    for (const d of [-1, 1]) {
+      const lift = walk ? Math.max(0, Math.sin(walk + (d > 0 ? Math.PI : 0))) * s * 0.1 : 0;
+      ell(c, d * w * 0.45 + fx * 2, -s * 0.05 - lift, w * 0.32, s * 0.075, col.dark);
+    }
+    c.translate(0, -s * 0.07 - bob);
+    if (o.stun) c.rotate(Math.sin((o.t || 0) * 16) * 0.12);
+    const H = s * 0.8 * sq, W = w / sq;
+
+    if (o.keep) {
+      /* 身體與臉用存好的小圖，走路的擠壓用縮放表現；臉依左右朝向分 9 種 */
+      const q = Math.round(fx * 4) / 4, up = (o.fy || 0) < -0.7, blink = !up && blinking(look, o.t), h0 = s * 0.8, k = look + team + '|' + s;
+      o.keep('b' + k, c, s * 1.16, s * 1.24, s * 0.58, s * 1.12, 1 / sq, sq, g => torso(g, s, w, h0, look, col));
+      o.keep((look === 'cyclops' ? 'c' : 'e') + (up ? 'u' : blink ? 'k' : 'o') + q + '|' + s, c, s * 0.96, s * 0.72, s * 0.48, s * 0.7, 1 / sq, sq, g => face(g, s, w, h0, q, look, { fy: o.fy, blink }));
+    } else {
+      torso(c, s, W, H, look, col);
+      face(c, s, W, H, fx, look, { fy: o.fy, blink: blinking(look, o.t), stun: o.stun, happy: o.happy });
     }
     if (o.frozen) {
       c.fillStyle = 'rgba(190,230,255,.62)'; c.strokeStyle = '#fff'; c.lineWidth = 2;
@@ -183,7 +200,7 @@
     const c = el.getContext('2d'); c.scale(d, d); draw(c, size);
     return el;
   }
-  const face = (look, team, size, o) => canvas(size, (c, s) => monster(c, s / 2, s * 0.94, s * 0.78, look, team, Object.assign({ t: 1 }, o)));
+  const portrait = (look, team, size, o) => canvas(size, (c, s) => monster(c, s / 2, s * 0.94, s * 0.78, look, team, Object.assign({ t: 1 }, o)));
   const itemIcon = (k, size) => canvas(size, (c, s) => item(c, k, s / 2, s / 2, s * 0.92));
 
   const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
@@ -199,5 +216,5 @@
     star: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.6 9.4l6.6-.8z"/></svg>'
   };
 
-  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, bubble, plane, ball, canvas, face, itemIcon, ICON };
+  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, bubble, plane, ball, canvas, face: portrait, itemIcon, ICON };
 })(typeof self !== 'undefined' ? self : this);

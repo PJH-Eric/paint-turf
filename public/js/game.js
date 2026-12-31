@@ -263,12 +263,12 @@
     G.render.opts.left = G.open && root.innerWidth >= 1000 ? 266 : 0;
     G.render.draw(v, s.me, G.follow, G.time, s.paused ? 0 : dt, nameOf);
     /* 文字與排版的更新比畫布貴，每 0.2 秒一次；撿到或用掉道具時立刻更新 */
-    const held = v.players[s.me] && v.players[s.me].item;
-    if ((G.hudT -= dt) <= 0 || held !== G.held) { G.hudT = 0.2; G.held = held; hud(); }
+    let busy = false; const held = v.players[s.me] && v.players[s.me].item;
+    if ((G.hudT -= dt) <= 0 || held !== G.held) { busy = true; G.hudT = 0.2; G.held = held; hud(); }
     else if ((G.mapT -= dt) <= 0) { G.mapT = 0.25; const zr = G.el.zoom.getBoundingClientRect(), cr = G.cv.getBoundingClientRect(); G.render.opts.corner = [cr.right - zr.left, zr.bottom - cr.top]; G.wide = G.el.top.clientWidth; G.render.opts.top = G.el.top.getBoundingClientRect().bottom - cr.top + 26; }
     /* 裝置吃力時小地圖隔一格畫一次 */
     G.mapDt = (G.mapDt || 0) + dt; G.odd = !G.odd;
-    if (G.odd || !(G.lag > 18)) { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, G.mapDt, G.lag > 18); G.mapDt = 0; }
+    if (G.odd || !(G.lag > 18)) { const b = G.render.box(); G.radar(v, v.players[G.follow], Math.max(34, Math.min(90, Math.max(b.w, b.h) * 1.4)), b, G.mapDt, busy || G.lag > 18); G.mapDt = 0; }      /* 剛更新過文字的這一格不重建小地圖底圖 */
     if (v.phase === 'over' && !G.over && s.kind === 'solo') finish(v.result);
   }
 

@@ -81,8 +81,23 @@
       if (!e) { e = document.createElement('canvas'); e.width = Math.ceil(w * D); e.height = Math.ceil(h * D); const g = e.getContext('2d'); g.scale(D, D); g.translate(l, t); paint(g); cache.set(key, e); }
       c.drawImage(e, Math.round((X - l) * D) / D, Math.round((Y - t) * D) / D, e.width / D, e.height / D);
     }
+    /** 角色的身體與臉：存成至少 2 倍密度的小圖，縮放移動都不糊；(l,t) 是原點左方與上方的留白 */
+    function keep(key, g, w, h, l, t, kx, ky, paint) {
+      let e = cache.get(key);
+      if (!e) { const d = Math.max(2, D); e = document.createElement('canvas'); e.width = Math.ceil(w * d); e.height = Math.ceil(h * d); const q = e.getContext('2d'); q.scale(d, d); q.translate(l, t); paint(q); e.d = d; cache.set(key, e); }
+      g.drawImage(e, -l * kx, -t * ky, e.width / e.d * kx, e.height / e.d * ky);
+    }
     const drawItem = (k, X, Y, s) => stick(k + Math.round(s * 4), X, Y, s * 1.5, s * 1.5, s * 0.75, s * 0.75, g => Art.item(g, k, 0, 0, s));
     const drawBlock = (map, q) => { const r = q.r * ts; stick(map + q.id % 12 + '|' + q.r, sx(q.x), sy(q.y), r * 3.2 + ts * 0.4, r * 4.6 + ts * 0.4, r * 1.6, r * 3.2, g => Scene.block(g, map, 0, 0, r, q.id % 12, ts)); };
+    /** 名牌：設定字型與量字寬很貴，所以整塊畫一次存起來 */
+    function tag(s, team, me, X, Y) {
+      const size = Math.max(12, Math.min(15, ts * 0.32)), key = s + '|' + size, set = g => { g.font = '700 ' + size + 'px ' + (font = font || getComputedStyle(cv).fontFamily); };
+      let w = widths.get(key); if (!w) { set(c); widths.set(key, w = Math.ceil(c.measureText(s).width) + 14); }
+      stick('n' + team + me + key, X, Y, w + 4, 24, w / 2 + 2, 12, g => {
+        g.fillStyle = me ? '#fff8ea' : Art.TEAM[team].flag; g.beginPath(); g.roundRect(-w / 2, -10, w, 20, 9); g.fill(); g.strokeStyle = Art.TEAM[team].deep; g.lineWidth = 1.5; g.stroke();
+        set(g); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = Art.INK; g.fillText(s, 0, 1);
+      });
+    }
     /** 地面畫在比畫面大一圈的底圖上，鏡頭走出範圍才重畫 */
     function floor(map) {
       const m = MARGIN * ts, w = W + m * 2, h = H + m * 2, key = [map, ts, W, H, D, off].join();
@@ -237,12 +252,12 @@
         Art.bubble(c, X, Y - q * 0.7, q, Art.TEAM[t.team].main); c.restore();
       } });
       for (const p of view.players) if (!p.gone && seen(p.rx, p.ry, 2)) list.push({ y: p.ry, d: () => {
-        const big = p.giant > 0 ? 1.6 : 1; p.rs = p.rs && !o.reduce ? p.rs + (big - p.rs) * (1 - Math.exp(-dt * 10)) : big;     /* 變大變小有過程 */
+        const big = p.giant > 0 ? 1.6 : 1; p.rs = p.rs && !o.reduce ? p.rs + (big - p.rs) * (1 - Math.exp(-dt * 10)) : big; if (Math.abs(p.rs - big) < 0.01) p.rs = big;     /* 變大變小有過程 */
         const up = p.bubble > 0 ? ts * (0.3 + (o.reduce ? 0 : Math.sin(time * 5) * 0.06)) : 0;
         const X = sx(p.rx), Y = sy(p.ry) + ts * 0.18 - up, moving = !p.bubble && Math.hypot(p.vx, p.vy) > 0.3;
         if (p.slot === me) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.ellipse(X, Y + up, ts * 0.52 * p.rs, ts * 0.27 * p.rs, 0, 0, 7); c.stroke(); }
         if (p.dash > 0) { c.fillStyle = 'rgba(255,255,255,.4)'; for (let i = 1; i < 4; i++) { c.beginPath(); c.ellipse(X - p.fx * ts * 0.4 * i, Y - p.fy * ts * 0.3 * i - ts * 0.2, ts * 0.17 / i + 2, ts * 0.12 / i + 2, 0, 0, 7); c.fill(); } }
-        Art.monster(c, X, Y, ts * 1.18 * p.rs, p.look, p.team, { fx: p.fx, fy: p.fy, walk: moving ? time * (p.dash > 0 ? 18 : 12) + p.slot : 0, stun: p.stun > 0, frozen: p.frozen > 0, immune: p.immune > 0, t: time + p.slot * 0.4 });
+        Art.monster(c, X, Y, ts * 1.18 * p.rs, p.look, p.team, { fx: p.fx, fy: p.fy, walk: moving ? time * (p.dash > 0 ? 18 : 12) + p.slot : 0, stun: p.stun > 0, frozen: p.frozen > 0, immune: p.immune > 0, t: time + p.slot * 0.4, keep: cacheTs === ts && p.rs === big && !(p.stun > 0) ? keep : null });
         if (p.bubble > 0) Art.bubble(c, X, Y - ts * 0.55, ts * 0.92, '#e58ac8');
       } });
       list.sort((a, b) => a.y - b.y);
@@ -261,12 +276,7 @@
       if (!o.reduce) Scene.air(c, view.map, time, W, H, cam, ts);
 
       /* 名牌 */
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.max(12, Math.min(15, ts * 0.32)) + 'px ' + (font = font || getComputedStyle(cv).fontFamily);
-      if (nameOf) for (const p of view.players) if (!p.gone && seen(p.rx, p.ry, 3)) {
-        const X = sx(p.rx), Y = sy(p.ry) + ts * 0.62, s = nameOf(p), wk = s + c.font; let w = widths.get(wk); if (!w) widths.set(wk, w = c.measureText(s).width + 14);
-        c.fillStyle = p.slot === me ? '#fff8ea' : Art.TEAM[p.team].flag; c.beginPath(); c.roundRect(X - w / 2, Y - 10, w, 20, 9); c.fill(); c.strokeStyle = Art.TEAM[p.team].deep; c.lineWidth = 1.5; c.stroke();
-        c.fillStyle = Art.INK; c.fillText(s, X, Y + 1);
-      }
+      if (nameOf) for (const p of view.players) if (!p.gone && seen(p.rx, p.ry, 3)) tag(nameOf(p), p.team, p.slot === me, sx(p.rx), sy(p.ry) + ts * 0.62);
       c.restore();
       edges(view, f);
       fx = fx.filter(e => { e.t += dt; if (e.k === 'drop') { e.x += e.vx * dt; e.y += e.vy * dt; e.vz -= 18 * dt; e.z = Math.max(0, e.z + e.vz * dt); } return e.t < e.d; });
