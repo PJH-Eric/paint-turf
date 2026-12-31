@@ -117,6 +117,7 @@
     ui = { seats: h('div.seats', { role: 'list' }), set: h('div.set'), foot: h('div.room-foot'), specs: h('p.specs'), inv: h('div.row'), count: h('small'), looks: h('div.cast', { role: 'radiogroup', ta: 'look.title' }), lookName: h('span'), teams: teamRow(t => Net.send(room.you.seat < 0 ? { type: 'sit', team: t } : { type: 'team', to: t })), name: null, net: h('p.net.warn', { t: 'net.retrying', role: 'status', hidden: Net.status === 'open' }) };
     const st = room.settings, send = o => Net.send({ type: 'settings', set: o });
     ui.fields = {
+      level: U.seg('solo.level', root.AI.LEVEL_ORDER.map(v => ({ v, t: 'lv.' + v })), st.level || 'normal', v => send({ level: v })),
       map: U.seg('solo.map', R.MAPS.map(v => ({ v, t: 'map.' + v, icon: root.Scene.thumb(v) })), st.map, v => send({ map: v })),
       time: U.seg('solo.time', R.TIME_LIMITS.map(v => ({ v, t: 'sec', vars: { n: v } })), st.time, v => send({ time: v })),
       items: U.toggle('solo.items', st.items, v => send({ items: v })), private: U.toggle('set.private', st.private, v => send({ private: v }))
@@ -149,7 +150,7 @@
     if (!room || !ui.seats) return;
     const me = room.you, host = me.host, my = room.seats[me.seat];
     const f = ui.fields, st = room.settings;
-     f.map.set(st.map); f.time.set(st.time); f.items.set(st.items); f.private.set(st.private);
+     if (f.level) f.level.set(st.level || 'normal'); f.map.set(st.map); f.time.set(st.time); f.items.set(st.items); f.private.set(st.private);
     Object.values(f).forEach(x => x.disable(!host));
     const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null;
     /* 同造型的電腦加上編號，才分得出是哪一隻 */
@@ -158,7 +159,7 @@
       const mine = i === me.seat, idle = !room.playing;
       if (s.kind === 'empty') {
         /* 空位：房主點了加電腦，觀戰者點了坐下 */
-        const act = !idle ? null : host ? ['room.addai', { type: 'addai', level: 'normal' }] : me.seat < 0 ? ['room.sit', { type: 'sit' }] : null;
+        const act = !idle ? null : host ? ['room.addai', { type: 'addai', level: room.settings.level || 'normal' }] : me.seat < 0 ? ['room.sit', { type: 'sit' }] : null;
         return h('div.seat.none', { role: 'listitem' }, act ? h('button.seat-b', { type: 'button', ta: act[0], 'data-f': 'e' + i, html: Art.ICON.plus, on: U.click(() => Net.send(act[1])) }) : h('div.seat-b'));
       }
       const name = nameOf(s, i), ai = s.kind === 'ai', state = ai ? 'lv.' + s.level : !s.on ? 'pl.dc' : i === room.host ? 'pl.host' : s.ready ? 'pl.ready' : 'pl.wait';

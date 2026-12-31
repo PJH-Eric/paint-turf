@@ -20,7 +20,8 @@
     const seed = o.seed == null ? (Math.random() * 4294967296) >>> 0 : o.seed;
     /* 各隊人數可以不同；輪流排座位，你永遠是第一隊的第一位 */
     const sizes = teamSizes(o.teams), players = [];
-    for (let k = 0; k < R.MAX_PLAYERS; k++) sizes.forEach((c, t) => { if (k < c) players.push({ slot: players.length, team: t, kind: 'ai', level: o.level, name: '', look: '' }); });
+    const queues = [0, 1, 2, 3].map(t => (Array.isArray(o.ais) ? o.ais.filter(a => a && a.team === t).map(a => a.level) : []));
+    for (let k = 0; k < R.MAX_PLAYERS; k++) sizes.forEach((c, t) => { if (k < c) players.push({ slot: players.length, team: t, kind: 'ai', level: (t || k) && queues[t].length ? queues[t].shift() : o.level, name: '', look: '' }); });
     const n = players.length, used = {}, at = seed % Art.LOOKS.length, turn = Art.LOOKS.slice(at).concat(Art.LOOKS.slice(0, at));
     players.forEach((p, i) => {
       p.look = i ? turn.slice().sort((a, b) => (used[a] || 0) - (used[b] || 0))[0] : o.look; used[p.look] = (used[p.look] || 0) + 1;
@@ -28,7 +29,7 @@
     });
     const view = R.createGame({ seed, players, map: o.map, timeLimit: o.time, items: o.items });
     if (root.PT_FAST) { view.count = 0.4; if (root.PT_FAST > 1) view.timeLeft = root.PT_FAST; }     /* 只給自動化巡檢縮短等待 */
-    const brains = players.map((p, i) => (i ? root.AI.createBrain(o.level, seed + i * 101) : null));
+    const brains = players.map((p, i) => (i ? root.AI.createBrain(p.level || o.level, seed + i * 101) : null));
     const input = { x: 0, y: 0, use: false };
     const s = {
       kind: 'solo', view, me: 0, setup: o, lead: 0, age: 0, paused: false, at: Date.now(),
