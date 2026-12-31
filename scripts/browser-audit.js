@@ -42,7 +42,7 @@ async function screens(b, url, w, h, touch, lang) {
   await p.goto(url + '/?lang=' + lang); await look('home');
   await p.tap('home.how'); await look('how'); await p.press('Escape'); await p.tap('settings'); await look('settings'); await p.press('Escape');
   await p.tap('home.solo'); await look('solo'); await p.eval("Store.solo.size=4;Store.solo.map=" + JSON.stringify(['meadow', 'pebbles', 'ridges', 'candy', 'night', 'candy'][SIZES.findIndex(s => s[0] === w)])); await p.tap('solo.start'); await sleep(250);
-  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left');
+  await p.eval("document.querySelector('.side').hidden&&document.querySelector('.panel-btn').click()"); await look('game'); await p.eval("Store.settings.useLeft=true;Game.applySettings();Game.session.view.players[0].item='bomb'"); await look('game-left'); for (const k of ['trap', 'giant', 'shot', 'raid']) { await p.eval("Game.session.view.players[0].item='" + k + "'"); await look('game-' + k); }
   await p.until("!!document.querySelector('.dialog.res')"); await look('result');
   check(await p.eval("Game.pct(Game.session.view.result.share[0])===document.querySelector('.r0 b').textContent"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');

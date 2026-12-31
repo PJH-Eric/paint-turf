@@ -43,7 +43,7 @@
     const s = Game.localSession({ size: 3, level: 'hard', map: 'meadow', time: 60, items: false, name: '', look: Store.profile.look, seed: 20 });
     const brains = s.view.players.map((p, i) => root.AI.createBrain('hard', 40 + i)); s.view.count = 0.01;
     for (let i = 0; i < 330; i++) { const inp = {}; s.view.players.forEach((p, k) => { inp[k] = root.AI.think(brains[k], s.view, p, R.DT); }); R.step(s.view, inp, R.DT); }
-    s.view.players.forEach(p => { p.rx = p.x; p.ry = p.y; p.vx = p.vy = 0; p.stun = p.frozen = p.immune = 0; });
+    s.view.players.forEach(p => { p.rx = p.x; p.ry = p.y; p.vx = p.vy = 0; p.stun = p.frozen = p.bubble = p.immune = 0; });
     const c = { rx: 0, ry: 1 }, v = Object.assign({}, s.view, { players: s.view.players.concat([Object.assign({}, s.view.players[0], c, { gone: true, slot: 99 })]), items: [{ id: 1, k: 'bomb', x: -4, y: 3.4 }, { id: 2, k: 'dash', x: 4.6, y: -2 }] });
     const rd = root.Render.create(cv), go = () => { if (cv.isConnected) { rd.reset(); rd.draw(v, -1, 6, 1, 0.016, null); } else root.removeEventListener('resize', go); };
     go(); root.addEventListener('resize', go);

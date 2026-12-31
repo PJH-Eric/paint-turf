@@ -187,7 +187,7 @@
     if (!s.paused) G.time += dt;
     const moving = v.phase === 'playing';
     v.players.forEach(p => {
-      const speed = p.dash > 0 ? R.DASH_SPEED : R.SPEED, held = p.stun > 0 || p.frozen > 0;
+      const speed = p.dash > 0 ? R.DASH_SPEED : R.SPEED, held = R.held(p);
       const lead = Math.min(0.25, s.age + (p.slot === s.me ? s.lead : 0));
       const to = moving ? R.slide(v, p.x, p.y, p.vx * lead, p.vy * lead) : p;
       if (p.slot === s.me && moving && !held && !s.paused) { const q = R.slide(v, p.rx, p.ry, G.inp.x * speed * dt, G.inp.y * speed * dt); p.rx = q.x; p.ry = q.y; }
@@ -216,11 +216,11 @@
     e.bar.classList.toggle('last', v.phase === 'playing' && t <= 10);
     const me = v.players[s.me];
     if (me) { if (G.shown.item !== me.item) { G.shown.item = me.item; e.useIcon.replaceChildren(...(me.item ? [Art.itemIcon(me.item, 52)] : [h('small', { t: 'use.none' })])); tip(me.item); e.use.classList.toggle('ready', !!me.item); U.setLabel(e.use, me.item ? 'item.' + me.item : 'game.noitem'); } }
-    const key = s.paused ? 'st.paused' : v.phase === 'countdown' ? 'st.count' : v.phase === 'over' ? 'st.over' : !me ? 'st.spec' : me.stun > 0 ? 'st.stun' : me.frozen > 0 ? 'st.frozen' : me.item ? 'st.item' : 'st.go';
+    const key = s.paused ? 'st.paused' : v.phase === 'countdown' ? 'st.count' : v.phase === 'over' ? 'st.over' : !me ? 'st.spec' : me.stun > 0 ? 'st.stun' : me.frozen > 0 ? 'st.frozen' : me.bubble > 0 ? 'st.bubble' : me.item ? 'st.item' : 'st.go';
     if (G.shown.st !== key) { G.shown.st = key; U.setText(e.status, key); }
     const top = Math.max(...v.players.map(p => p.painted));
     v.players.forEach((p, i) => {
-      const c = G.cards[i], st = p.gone ? 'pl.gone' : s.offline && s.offline(p.slot) ? 'pl.dc' : p.stun > 0 ? 'pl.stun' : p.frozen > 0 ? 'pl.frozen' : p.slot === s.me ? 'pl.you' : p.kind === 'ai' ? 'lv.' + p.level : 'pl.play';
+      const c = G.cards[i], st = p.gone ? 'pl.gone' : s.offline && s.offline(p.slot) ? 'pl.dc' : p.stun > 0 ? 'pl.stun' : p.frozen > 0 ? 'pl.frozen' : p.bubble > 0 ? 'pl.bubble' : p.slot === s.me ? 'pl.you' : p.kind === 'ai' ? 'lv.' + p.level : 'pl.play';
       put('n' + i, c.nm, nameOf(p)); put('a' + i, c.a, String(area(p.painted)));
       if (G.shown['s' + i] !== st) { G.shown['s' + i] = st; U.setText(c.s, st); }
       if (G.shown['i' + i] !== p.item) { G.shown['i' + i] = p.item; c.it.replaceChildren(...(p.item ? [Art.itemIcon(p.item, 22)] : [])); }
@@ -246,6 +246,7 @@
     else if (e.t === 'pick' && e.p === me) S.play('pick');
     else if (e.t === 'hit' && e.p === me) { S.play('hurt'); if (Store.settings.vibrate && root.navigator.vibrate) try { root.navigator.vibrate(80); } catch (err) { /* 不支援 */ } }
     else if (e.t === 'hit' && e.by === me) feed('feed.hit', { name: nameOf(v.players[e.p]) });
+    else if (e.t === 'burst' || e.t === 'blast') S.play(e.t);
     else if (e.t === 'tick') S.play('tick');
   }
   function feed(k, v) { U.setText(G.el.feed, k, v); }

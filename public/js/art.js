@@ -101,6 +101,27 @@
     }
   }
 
+  /** 半透明的泡泡，外圈是隊伍色 */
+  function bubble(c, x, y, r, col) {
+    c.save(); c.translate(x, y);
+    const g = c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+    g.addColorStop(0, 'rgba(255,255,255,.15)'); g.addColorStop(0.7, 'rgba(225,244,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,.7)');
+    ell(c, 0, 0, r, r, g); c.strokeStyle = col; c.lineWidth = Math.max(2, r * 0.13); c.stroke();
+    ell(c, -r * 0.4, -r * 0.46, r * 0.2, r * 0.12, '#fff', -0.7); ell(c, r * 0.42, r * 0.42, r * 0.08, r * 0.08, 'rgba(255,255,255,.9)');
+    c.restore();
+  }
+
+  /** 俯視的黏土飛機，機頭朝 rot 方向，s 是機身長 */
+  function plane(c, x, y, s, team, rot) {
+    const T = TEAM[team];
+    c.save(); c.translate(x, y); c.rotate(rot || 0); c.lineJoin = 'round';
+    c.fillStyle = T.dark; c.beginPath(); c.roundRect(-s * 0.1, -s * 0.46, s * 0.24, s * 0.92, s * 0.1); c.fill();
+    c.beginPath(); c.roundRect(-s * 0.45, -s * 0.18, s * 0.13, s * 0.36, s * 0.06); c.fill();
+    ell(c, 0, 0, s * 0.46, s * 0.13, T.main); ell(c, s * 0.02, -s * 0.05, s * 0.3, s * 0.03, 'rgba(255,255,255,.4)');
+    ell(c, s * 0.2, 0, s * 0.1, s * 0.07, '#dff3ff'); ell(c, s * 0.46, 0, s * 0.03, s * 0.15, CREAM);
+    c.restore();
+  }
+
   /** 道具：中心在 (x, y)，直徑約 s */
   function item(c, k, x, y, s) {
     c.save(); c.translate(x, y); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -115,6 +136,21 @@
       c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.roundRect(-s * 0.34, -s * 0.31, s * 0.5, s * 0.08, s * 0.04); c.fill();
       c.strokeStyle = INK; c.lineWidth = s * 0.07; c.beginPath(); c.moveTo(0, -s * 0.04); c.lineTo(0, s * 0.12); c.stroke();
       c.fillStyle = '#ffd34d'; c.beginPath(); c.roundRect(-s * 0.08, s * 0.1, s * 0.16, s * 0.34, s * 0.06); c.fill();
+    } else if (k === 'trap') {
+      ell(c, 0, s * 0.36, s * 0.34, s * 0.1, '#c2588f');
+      ell(c, 0, 0, s * 0.36, s * 0.36, '#f6b6d6'); bubble(c, 0, 0, s * 0.36, '#c2588f');
+    } else if (k === 'shot') {
+      c.rotate(-0.5);
+      for (const [x, y, r] of [[-0.36, -0.14, 0.07], [-0.4, 0.08, 0.1], [-0.2, 0.2, 0.06]]) ell(c, s * x, s * y, s * r, s * r, TEAM[1].main);
+      ell(c, s * 0.08, 0, s * 0.33, s * 0.33, TEAM[0].main); c.fillStyle = TEAM[1].main; c.beginPath(); c.arc(s * 0.08, 0, s * 0.33, Math.PI / 2, Math.PI * 1.5); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = s * 0.06; c.beginPath(); c.moveTo(s * 0.08, -s * 0.33); c.lineTo(s * 0.08, s * 0.33); c.stroke();
+      ell(c, s * 0.2, -s * 0.16, s * 0.09, s * 0.05, 'rgba(255,255,255,.6)', 0.6);
+    } else if (k === 'raid') {
+      ell(c, 0, 0, s * 0.44, s * 0.44, '#ffc93c'); ell(c, 0, 0, s * 0.36, s * 0.36, '#fff3c9');
+      plane(c, 0, 0, s * 0.68, 0, -0.75);
+    } else if (k === 'giant') {
+      ell(c, 0, 0, s * 0.42, s * 0.42, '#4f9e58'); ell(c, -s * 0.17, -s * 0.24, s * 0.1, s * 0.06, 'rgba(255,255,255,.55)', -0.6);
+      c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -s * 0.3); c.lineTo(s * 0.25, -s * 0.02); c.lineTo(s * 0.1, -s * 0.02); c.lineTo(s * 0.1, s * 0.26); c.lineTo(-s * 0.1, s * 0.26); c.lineTo(-s * 0.1, -s * 0.02); c.lineTo(-s * 0.25, -s * 0.02); c.closePath(); c.fill();
     } else {
       ell(c, 0, 0, s * 0.4, s * 0.4, '#5aa7e8'); ell(c, -s * 0.14, -s * 0.18, s * 0.1, s * 0.06, 'rgba(255,255,255,.6)', -0.6);
       c.strokeStyle = '#fff'; c.lineWidth = s * 0.06;
@@ -145,5 +181,5 @@
     star: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.6 9.4l6.6-.8z"/></svg>'
   };
 
-  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, canvas, face, itemIcon, ICON };
+  root.Art = { TEAM, LOOKS, INK, CREAM, monster, item, bubble, plane, canvas, face, itemIcon, ICON };
 })(typeof self !== 'undefined' ? self : this);

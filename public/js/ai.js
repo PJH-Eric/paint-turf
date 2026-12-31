@@ -21,6 +21,8 @@
     if (v === undefined) m.set(k, v = Rules.blocked(s, x + 0.5, y + 0.5, 0.3));
     return v;
   };
+  /* 困難的電腦看得到對手的泡泡陷阱，會繞開 */
+  const trapped = (s, team, x, y) => s.traps.some(t => t.team !== team && Math.hypot(t.x - x, t.y - y) < Rules.TRAP_R + 0.35);
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   function createBrain(level, seed) {
@@ -58,7 +60,7 @@
       if (d >= cfg.sight) continue;
       for (const [dx, dy] of DIRS) {
         const nx = cx + dx, ny = cy + dy, n = Rules.keyOf(nx, ny);
-        if (solid(s, nx, ny) || from.has(n)) continue;
+        if (solid(s, nx, ny) || from.has(n) || (cfg.smartUse && trapped(s, p.team, nx + 0.5, ny + 0.5))) continue;
         from.set(n, c); dist.set(n, d + 1);
         const v = mark(s, nx, ny);
         sum.set(n, sum.get(c) + (v === p.team ? 0 : v === Rules.EMPTY ? 1 : cfg.steal));
@@ -76,9 +78,25 @@
     const cfg = LEVELS[b.level];
     if (b.held < cfg.useDelay) return false;
     if (!cfg.smartUse) return true;
-    if (p.item === 'dash') return true;
+    if (p.item === 'dash' || p.item === 'giant') return true;
+    /* 陷阱放在自己的地盤，而且附近有對手會來搶 */
+    if (p.item === 'trap') return b.held > 5 || (mark(s, Math.floor(p.x), Math.floor(p.y)) === p.team && s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - p.x, o.y - p.y) < 7));
+    if (p.item === 'raid') {      /* 前方有對手，或有一大片還不是自己的地 */
+      let g = 0;
+      for (let i = 0; i < Rules.RAID_N; i++) {
+        const d = Rules.RAID_FROM + i * Rules.RAID_GAP, x = p.x + p.fx * d, y = p.y + p.fy * d;
+        if (s.players.some(o => o.team !== p.team && !o.gone && Math.hypot(o.x - x, o.y - y) < Rules.RAID_R)) return true;
+        const v = Rules.teamAt(s, x, y); g += v === 1 - p.team ? 2 : v === p.team ? 0 : 1;
+      }
+      return g >= 6 || b.held > 5;
+    }
+    if (p.item === 'shot') {      /* 前方有夠多對手的顏料才發射 */
+      let g = 0;
+      for (let d = 1; d <= Rules.SHOT_RANGE; d++) { const x = p.x + p.fx * d, y = p.y + p.fy * d; if (Rules.blocked(s, x, y, 0.2)) break; if (Rules.teamAt(s, x, y) === 1 - p.team) g++; }
+      return g >= 4 || b.held > 5;
+    }
     const r = p.item === 'bomb' ? Rules.BOMB_R : Rules.FREEZE_R;
-    const near = s.players.some(o => o.team !== p.team && !o.gone && !o.immune && !o.stun && !o.frozen && Math.hypot(o.x - p.x, o.y - p.y) < r * 0.9);
+    const near = s.players.some(o => o.team !== p.team && !o.gone && !o.immune && !Rules.held(o) && Math.hypot(o.x - p.x, o.y - p.y) < r * 0.9);
     if (near) return true;
     if (p.item === 'bomb') {
       let g = 0;
@@ -89,15 +107,15 @@
   }
 
   /** 兩點之間能不能直直走過去 */
-  function clear(s, x0, y0, x1, y1) {
+  function clear(s, x0, y0, x1, y1, team) {
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.4);
-    for (let i = 1; i <= n; i++) if (Rules.blocked(s, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.3)) return false;
+    for (let i = 1; i <= n; i++) if (Rules.blocked(s, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.3) || (team != null && trapped(s, team, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n))) return false;
     return true;
   }
 
   /** 回傳這一步的輸入 { x, y, use } */
   function think(b, s, p, dt) {
-    if (s.phase !== 'playing' || p.gone || p.stun > 0 || p.frozen > 0) return { x: 0, y: 0, use: false };
+    if (s.phase !== 'playing' || p.gone || Rules.held(p)) return { x: 0, y: 0, use: false };
     const cfg = LEVELS[b.level];
     b.t -= dt;
     if (b.rest > 0) b.rest -= dt;
@@ -113,7 +131,7 @@
     while (b.path.length) { const [cx, cy] = at(0); if (Math.hypot(cx - p.x, cy - p.y) >= (b.path.length > 1 ? 0.7 : 0.4)) break; b.path.shift(); }
     if (b.path.length) {
       let k = Math.min(3, b.path.length - 1);
-      while (k > 0 && !clear(s, p.x, p.y, ...at(k))) k--;
+      while (k > 0 && !clear(s, p.x, p.y, ...at(k), cfg.smartUse ? p.team : null)) k--;
       b.path.splice(0, k);
       const [cx, cy] = at(0), want = Math.atan2(cy - p.y, cx - p.x), d = b.dir == null ? 0 : Math.atan2(Math.sin(want - b.dir), Math.cos(want - b.dir));
       b.dir = b.dir == null || Math.abs(d) > 2.4 ? want : b.dir + Math.sign(d) * Math.min(Math.abs(d), 10 * dt);

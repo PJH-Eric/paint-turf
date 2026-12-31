@@ -28,11 +28,23 @@
   const FREEZE = 1.8;
   const IMMUNE = 1.6;           /* 恢復後的保護時間，避免被連續控場 */
   const DASH_TIME = 3;
+  const GIANT_TIME = 5, GIANT_PAINT_R = PAINT_R * 2;   /* 巨大化：速度不變，筆刷半徑加倍 */
+  const BUBBLE = 1.8;           /* 踩到泡泡陷阱被包住的時間 */
+  const BUBBLE_DRIFT = 1.1;     /* 被包住時往原方向慢慢飄 */
+  const TRAP_R = 0.85;          /* 踩到的距離 */
+  const TRAP_PAINT_R = 1.5;     /* 破掉時噴出的顏料 */
+  const TRAP_MAX = 3;           /* 每人同時最多幾顆，再放就收掉最舊的 */
+  const SHOT_SPEED = 13, SHOT_RANGE = 9;   /* 換色彈：往面對的方向飛 */
+  const SHOT_TRAIL_R = 0.5, SHOT_R = 1.7;  /* 沿路的寬度、炸開的半徑 */
+  const RAID_N = 5, RAID_FROM = 3.5, RAID_GAP = 2.8;   /* 空襲：往面對的方向排成一列的落點 */
+  const RAID_WARN = 1.1, RAID_STEP = 0.16;             /* 先亮警示圈，再依序落下 */
+  const RAID_R = 1.9, RAID_STUN = 1.2;
   const ITEM_EVERY = 3.2;
   const ITEM_FAR = 26;          /* 離所有人都這麼遠的道具會消失，免得遠方堆滿撿不到的道具 */
   const CHUNK = 8, Q = 4, CQ = CHUNK * Q;   /* 區塊邊長、每單位網點數、區塊網點數 */
   const FIX = 32;               /* 蓋印座標的量化倍率 */
-  const ITEMS = ['bomb', 'dash', 'freeze'];
+  const ITEMS = ['bomb', 'dash', 'freeze', 'trap', 'giant', 'shot', 'raid'];
+  const WEIGHT = { raid: 1 }, COMMON = 3;               /* 出現機率：空襲只有其他道具的三分之一 */
   const TIME_LIMITS = [60, 90, 120];
   const MAPS = ['meadow', 'pebbles', 'ridges', 'candy', 'night'];   /* 花園、海灘、雪地、糖果、星空；外觀在 scene.js */
   const EMPTY = 2;              /* 畫布取樣值：0／1 = 隊伍，2 = 空白 */
@@ -149,11 +161,11 @@
       return {
         slot: i, name: p.name, look: p.look, kind: p.kind, level: p.level || null, team: p.team,
         x: sp.x, y: sp.y, vx: 0, vy: 0, fx: p.team ? -1 : 1, fy: 0,
-        item: null, stun: 0, frozen: 0, immune: 0, dash: 0, painted: 0, hits: 0, gone: false, sx: sp.x, sy: sp.y
+        item: null, stun: 0, frozen: 0, immune: 0, dash: 0, bubble: 0, giant: 0, painted: 0, hits: 0, gone: false, sx: sp.x, sy: sp.y
       };
     });
     const s = {
-      version: VERSION, seed: opt.seed, map, rocks: new Map(), canvas: newCanvas(), players, items: [], itemSeq: 1,
+      version: VERSION, seed: opt.seed, map, rocks: new Map(), canvas: newCanvas(), players, items: [], traps: [], shots: [], raids: [], itemSeq: 1,
       itemsOn: opt.items !== false, itemT: 2, rand,
       timeLimit: TIME_LIMITS.indexOf(opt.timeLimit) >= 0 ? opt.timeLimit : 90,
       timeLeft: 0, phase: 'countdown', count: COUNTDOWN, events: [], result: null
@@ -179,10 +191,13 @@
     }
   }
 
+  /** 被潑到、冰住或包住，暫時不能操作 */
+  const held = p => p.stun > 0 || p.frozen > 0 || p.bubble > 0;
+
   function hit(s, by, target, kind, time) {
-    if (target.gone || target.immune > 0 || target.stun > 0 || target.frozen > 0) return false;
-    if (kind === 'freeze') target.frozen = time; else target.stun = time;
-    target.dash = 0; target.vx = 0; target.vy = 0;
+    if (target.gone || target.immune > 0 || held(target)) return false;
+    if (kind === 'freeze') target.frozen = time; else if (kind === 'trap') target.bubble = time; else target.stun = time;
+    target.dash = 0; target.giant = 0; target.vx = 0; target.vy = 0;
     by.hits++;
     s.events.push({ t: 'hit', k: kind, p: target.slot, by: by.slot });
     return true;
@@ -192,8 +207,20 @@
     const k = p.item;
     if (!k) return;
     p.item = null;
-    s.events.push({ t: 'use', k, p: p.slot, x: p.x, y: p.y });
+    s.events.push({ t: 'use', k, p: p.slot, x: p.x, y: p.y, dx: p.fx, dy: p.fy });
     if (k === 'dash') { p.dash = DASH_TIME; return; }
+    if (k === 'shot') { s.shots.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: p.x, y: p.y, dx: p.fx, dy: p.fy, d: 0 }); return; }
+    if (k === 'raid') {
+      for (let i = 0; i < RAID_N; i++) { const d = RAID_FROM + i * RAID_GAP; s.raids.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: r2(p.x + p.fx * d), y: r2(p.y + p.fy * d), t: RAID_WARN + i * RAID_STEP }); }
+      return;
+    }
+    if (k === 'giant') { p.giant = GIANT_TIME; return; }
+    if (k === 'trap') {
+      const own = s.traps.filter(t => t.by === p.slot);
+      if (own.length >= TRAP_MAX) s.traps.splice(s.traps.indexOf(own[0]), 1);
+      s.traps.push({ id: s.itemSeq++, by: p.slot, team: p.team, x: r2(p.x), y: r2(p.y) });
+      return;
+    }
     const r = k === 'bomb' ? BOMB_R : FREEZE_R;
     if (k === 'bomb') splash(s, p);
     for (const o of s.players) {
@@ -201,6 +228,44 @@
       if (Math.hypot(o.x - p.x, o.y - p.y) <= r) hit(s, p, o, k, k === 'bomb' ? STUN : FREEZE);
     }
   }
+
+  /** 換色彈：沿路塗色，碰到對手、障礙物或飛到最遠就炸開；只換顏色，不會讓人停住 */
+  function flyShots(s, dt) {
+    s.shots = s.shots.filter(b => {
+      const by = s.players[b.by], x = b.x + b.dx * SHOT_SPEED * dt, y = b.y + b.dy * SHOT_SPEED * dt, wall = blocked(s, x, y, 0.2);
+      if (!wall) { b.x = x; b.y = y; b.d += SHOT_SPEED * dt; paint(s, by, x, y, SHOT_TRAIL_R, true); }
+      if (!wall && b.d < SHOT_RANGE && !s.players.some(o => o.team !== b.team && !o.gone && Math.hypot(o.x - b.x, o.y - b.y) < 0.7)) return true;
+      paint(s, by, b.x, b.y, SHOT_R, true);
+      s.events.push({ t: 'burst', by: b.by, x: b.x, y: b.y });
+      return false;
+    });
+  }
+
+  /** 空襲：倒數到了就落下，圈內塗滿、對手停住 */
+  function dropRaids(s, dt) {
+    s.raids = s.raids.filter(b => {
+      b.t -= dt;
+      if (b.t > 0) return true;
+      const by = s.players[b.by];
+      paint(s, by, b.x, b.y, RAID_R, true);
+      s.events.push({ t: 'blast', by: b.by, x: b.x, y: b.y });
+      for (const o of s.players) if (o.team !== b.team && Math.hypot(o.x - b.x, o.y - b.y) <= RAID_R) hit(s, by, o, 'raid', RAID_STUN);
+      return false;
+    });
+  }
+
+  /** 踩到對手的泡泡陷阱：陷阱破掉、噴出放的人的顏料，踩到的人被包住 */
+  function springTrap(s, p) {
+    const at = s.traps.findIndex(t => t.team !== p.team && Math.hypot(t.x - p.x, t.y - p.y) < TRAP_R);
+    if (at < 0) return;
+    const t = s.traps[at], by = s.players[t.by];
+    if (!hit(s, by, p, 'trap', BUBBLE)) return;      /* 保護時間內踩過去不會觸發 */
+    s.traps.splice(at, 1);
+    paint(s, by, t.x, t.y, TRAP_PAINT_R, true);
+  }
+
+  const WEIGHTS = ITEMS.map(k => WEIGHT[k] || COMMON), TOTAL = WEIGHTS.reduce((a, b) => a + b, 0);
+  function pickItem(s) { let v = s.rand() * TOTAL, i = 0; while (i < ITEMS.length - 1 && (v -= WEIGHTS[i]) >= 0) i++; return ITEMS[i]; }
 
   /** 道具多半掉在兩隊之間，讓無限大的世界裡還是會碰頭 */
   function spawnItem(s) {
@@ -215,7 +280,7 @@
       const x = r2(a.x + (b.x - a.x) * mid + Math.cos(ang) * rad), y = r2(a.y + (b.y - a.y) * mid + Math.sin(ang) * rad);
       if (blocked(s, x, y, 0.5) || s.items.some(i => Math.hypot(i.x - x, i.y - y) < 1.5)) continue;
       if (s.players.some(p => !p.gone && Math.hypot(p.x - x, p.y - y) < 2.5)) continue;
-      const it = { id: s.itemSeq++, k: ITEMS[Math.floor(s.rand() * ITEMS.length)], x, y };
+      const it = { id: s.itemSeq++, k: pickItem(s), x, y };
       s.items.push(it);
       s.events.push({ t: 'item', k: it.k, x, y });
       return;
@@ -249,25 +314,32 @@
       const inp = cleanInput(raw);
       const use = !!(raw && raw.use);
       if (raw) raw.use = false;
-      if (p.stun > 0 || p.frozen > 0) {
-        p.stun = Math.max(0, p.stun - dt); p.frozen = Math.max(0, p.frozen - dt);
-        if (!p.stun && !p.frozen) p.immune = IMMUNE;
-        p.vx = p.vy = 0;
+      if (held(p)) {
+        p.stun = Math.max(0, p.stun - dt); p.frozen = Math.max(0, p.frozen - dt); p.bubble = Math.max(0, p.bubble - dt);
+        if (!held(p)) p.immune = IMMUNE;
+        const drift = p.bubble > 0 ? BUBBLE_DRIFT : 0;
+        p.vx = p.fx * drift; p.vy = p.fy * drift;
+        if (drift) { move(s, p, dt); p.sx = p.x; p.sy = p.y; }   /* 飄在空中，不會塗色 */
         continue;
       }
       p.immune = Math.max(0, p.immune - dt);
       p.dash = Math.max(0, p.dash - dt);
+      p.giant = Math.max(0, p.giant - dt);
       const sp = p.dash > 0 ? DASH_SPEED : SPEED;
       p.vx = inp.x * sp; p.vy = inp.y * sp;
       if (inp.x || inp.y) { const m = Math.hypot(inp.x, inp.y); p.fx = inp.x / m; p.fy = inp.y / m; }
       move(s, p, dt);
-      if (Math.hypot(p.x - p.sx, p.y - p.sy) >= STAMP_GAP) { p.sx = p.x; p.sy = p.y; paint(s, p, p.x, p.y, p.dash > 0 ? DASH_PAINT_R : PAINT_R, true); }
+      if (Math.hypot(p.x - p.sx, p.y - p.sy) >= STAMP_GAP) { p.sx = p.x; p.sy = p.y; paint(s, p, p.x, p.y, Math.max(PAINT_R, p.dash > 0 ? DASH_PAINT_R : 0, p.giant > 0 ? GIANT_PAINT_R : 0), true); }
+      springTrap(s, p);
+      if (held(p)) continue;
       if (use) useItem(s, p);
       if (!p.item) {
         const at = s.items.findIndex(i => Math.hypot(i.x - p.x, i.y - p.y) < 0.8);
         if (at >= 0) { p.item = s.items[at].k; s.events.push({ t: 'pick', k: p.item, p: p.slot }); s.items.splice(at, 1); }
       }
     }
+    flyShots(s, dt);
+    dropRaids(s, dt);
     if (s.itemsOn) {
       s.itemT -= dt;
       if (s.itemT <= 0) { s.itemT = ITEM_EVERY; 
@@ -344,7 +416,10 @@
     from = from || 0;
     const m = {
       ph: s.phase, c: r2(s.count), t: r2(s.timeLeft),
-      p: s.players.map(p => [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.fx), r2(p.fy), p.item, r2(p.stun), r2(p.frozen), r2(p.immune), r2(p.dash), p.painted, p.hits, p.gone ? 1 : 0]),
+      p: s.players.map(p => [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.fx), r2(p.fy), p.item, r2(p.stun), r2(p.frozen), r2(p.immune), r2(p.dash), p.painted, p.hits, p.gone ? 1 : 0, r2(p.bubble), r2(p.giant)]),
+      b: s.traps.map(t => [t.id, t.by, t.team, t.x, t.y]),
+      h: s.shots.map(b => [b.id, b.by, b.team, r2(b.x), r2(b.y), r2(b.dx), r2(b.dy)]),
+      r: s.raids.map(b => [b.id, b.by, b.team, b.x, b.y, r2(b.t)]),
       i: s.items.map(i => [i.id, i.k, i.x, i.y])
     };
     if (st.length > from) { m.n = from; m.g = st.slice(from); }
@@ -354,8 +429,8 @@
   function viewFrom(info) {
     return {
       seed: info.seed, map: info.map, timeLimit: info.timeLimit, timeLeft: info.timeLimit, phase: 'countdown', count: COUNTDOWN,
-      rocks: new Map(), canvas: newCanvas(), items: [], events: [],
-      players: info.players.map(p => Object.assign({ x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, item: null, stun: 0, frozen: 0, immune: 0, dash: 0, painted: 0, hits: 0, gone: false }, p))
+      rocks: new Map(), canvas: newCanvas(), items: [], traps: [], shots: [], raids: [], events: [],
+      players: info.players.map(p => Object.assign({ x: 0, y: 0, vx: 0, vy: 0, fx: 1, fy: 0, item: null, stun: 0, frozen: 0, immune: 0, dash: 0, bubble: 0, giant: 0, painted: 0, hits: 0, gone: false }, p))
     };
   }
   function applySnapshot(v, m) {
@@ -364,9 +439,12 @@
       const p = v.players[i];
       if (!p) return;
       [p.x, p.y, p.vx, p.vy, p.fx, p.fy, p.item, p.stun, p.frozen, p.immune, p.dash, p.painted, p.hits] = a;
-      p.gone = !!a[13];
+      p.gone = !!a[13]; p.bubble = a[14] || 0; p.giant = a[15] || 0;
     });
     v.items = m.i.map(a => ({ id: a[0], k: a[1], x: a[2], y: a[3] }));
+    v.traps = (m.b || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4] }));
+    v.shots = (m.h || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4], dx: a[5], dy: a[6] }));
+    v.raids = (m.r || []).map(a => ({ id: a[0], by: a[1], team: a[2], x: a[3], y: a[4], t: a[5] }));
     if (m.g) {
       const have = v.canvas.strokes;
       for (let i = Math.max(0, have.length - m.n); i + 3 < m.g.length; i += 4) {
@@ -377,7 +455,7 @@
   }
 
   return {
-    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, IMMUNE, ITEMS, TIME_LIMITS, MAPS, EMPTY, CHUNK, Q, CQ, FIX,
-    rng, createGame, step, rocksIn, blocked, slide, teamAt, share, stamp, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
+    VERSION, DT, COUNTDOWN, SPEED, DASH_SPEED, RADIUS, BOMB_R, FREEZE_R, STUN, FREEZE, BUBBLE, TRAP_R, TRAP_PAINT_R, TRAP_MAX, GIANT_TIME, SHOT_SPEED, SHOT_RANGE, SHOT_R, RAID_N, RAID_FROM, RAID_GAP, RAID_WARN, RAID_STEP, RAID_R, IMMUNE, ITEMS, TIME_LIMITS, MAPS, EMPTY, CHUNK, Q, CQ, FIX,
+    rng, createGame, step, held, rocksIn, blocked, slide, teamAt, share, stamp, keyOf, xOf, yOf, removePlayer, startInfo, snapshot, viewFrom, applySnapshot
   };
 });

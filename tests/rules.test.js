@@ -89,6 +89,50 @@ test('道具：炸彈潑色並暫停敵人、不影響隊友、恢復後有保�
   a.item = 'dash'; R.step(s, { 0: { x: 1, y: 0, use: true } }, R.DT); assert.ok(a.dash > 0);
 });
 
+test('泡泡陷阱：只抓對手、會飄、噴出顏料、保護時間不觸發、每人最多 3 顆', () => {
+  const s = mk(4, { items: false }); go(s);
+  const [a, b, c] = s.players, drop = () => { a.item = 'trap'; R.step(s, { 0: { use: true } }, R.DT); };
+  drop(); assert.equal(s.traps.length, 1); assert.equal(a.bubble, 0, '自己踩不算');
+  c.x = a.x; c.y = a.y; R.step(s, {}, R.DT); assert.equal(s.traps.length, 1, '隊友踩不算'); c.x -= 9;
+  const own = a.painted; b.immune = 1; b.x = a.x; b.y = a.y; b.fx = 1; b.fy = 0; R.step(s, {}, R.DT); assert.equal(s.traps.length, 1, '保護時間不觸發');
+  b.immune = 0; const n = s.canvas.area[1]; R.step(s, { 1: { use: true } }, R.DT);
+  assert.ok(b.bubble > 0); assert.equal(s.traps.length, 0); assert.equal(a.hits, 1); assert.ok(a.painted > own);
+  const x = b.x; run(s, { 1: { x: -1, y: 0 } }, 1); assert.ok(b.x > x + 0.5, '往原方向飄，不受操作影響'); assert.ok(s.canvas.area[1] <= n, '飄的時候不塗色');
+  run(s, {}, R.BUBBLE); assert.equal(b.bubble, 0); assert.ok(b.immune > 0);
+  b.x += 20; for (let i = 0; i < 5; i++) { a.x += 0.5; drop(); } assert.equal(s.traps.length, R.TRAP_MAX);
+  const v = R.viewFrom(R.startInfo(s)); a.giant = 2; R.applySnapshot(v, JSON.parse(JSON.stringify(R.snapshot(s, 0))));
+  assert.deepEqual(v.traps, s.traps); assert.equal(v.players[0].giant, 2);
+});
+
+test('換色彈：往面對的方向飛、把敵色換成自己、碰到對手或障礙物就炸開、不會讓人停住', () => {
+  const fire = (deg, prep) => { const s = mk(2, { items: false, seed: 3 }); go(s); const [a, b] = s.players, r = deg * Math.PI / 180; a.fx = Math.cos(r); a.fy = Math.sin(r); b.x = 60; if (prep) prep(s, a, b); a.item = 'shot'; const x = a.x, y = a.y, ev = run(s, { 0: { use: true } }, 1.2).filter(e => e.t === 'burst'); assert.equal(ev.length, 1); assert.equal(s.shots.length, 0); return { s, a, b, x, y, e: ev[0] }; };
+  const f = fire(90), far = Math.hypot(f.e.x - f.x, f.e.y - f.y); assert.ok(f.e.y > f.y && Math.abs(f.e.x - f.x) < 0.01); assert.ok(far <= R.SHOT_RANGE + 0.5 && far > 3); assert.equal(R.teamAt(f.s, f.x, f.y + 2), 0);
+  const g = fire(0, (s, a, b) => { b.x = a.x + 4; b.y = a.y; R.stamp(s.canvas, 1, Math.round((a.x + 4) * R.FIX), Math.round(a.y * R.FIX), 2 * R.FIX); });
+  assert.ok(g.e.x < g.b.x && g.b.x - g.e.x < 0.75); assert.equal(R.teamAt(g.s, g.b.x, g.b.y), 0, '敵色換成自己的'); assert.equal(R.held(g.b), false); assert.equal(g.a.hits, 0);
+  for (let d = 0; d < 360; d += 15) { const q = fire(d); assert.ok(!R.blocked(q.s, q.e.x, q.e.y, 0.2), '停在障礙物外 ' + d); }
+  const s = mk(2, { items: false }); go(s); s.players[0].item = 'shot'; R.step(s, { 0: { use: true } }, R.DT); const v = R.viewFrom(R.startInfo(s)); R.applySnapshot(v, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.equal(v.shots.length, 1); assert.equal(v.shots[0].dx, 1);
+});
+
+test('空襲：先警示再依序落下、只影響對手、離開圈就沒事，而且比其他道具少見', () => {
+  const s = mk(4, { items: false }); go(s); const [a, b, c, d] = s.players; a.item = 'raid';
+  R.step(s, { 0: { use: true } }, R.DT); assert.equal(s.raids.length, R.RAID_N);
+  const v = R.viewFrom(R.startInfo(s)); R.applySnapshot(v, JSON.parse(JSON.stringify(R.snapshot(s, 0)))); assert.equal(v.raids.length, R.RAID_N);
+  const spot = s.raids.map(q => ({ x: q.x, y: q.y })); b.x = c.x = spot[1].x; b.y = c.y = spot[1].y; d.x = spot[3].x; d.y = spot[3].y;
+  const early = run(s, {}, R.RAID_WARN - 0.1); assert.ok(!early.some(e => e.t === 'blast'), '警示時間內不會落下'); d.x += 20;
+  const ev = run(s, {}, 0.5); assert.ok(b.stun > 0); run(s, {}, 0.6);
+  assert.equal(ev.filter(e => e.t === 'hit').map(e => e.p).join(), '1', '隊友與躲開的人沒事'); assert.equal(s.raids.length, 0); for (const q of spot) assert.equal(R.teamAt(s, q.x, q.y), 0);
+  const n = {}; for (let seed = 1; seed <= 40; seed++) { const g = mk(2, { seed, timeLimit: 120 }); go(g); for (let i = 0; i < 3000; i++) { g.items = []; R.step(g, {}, R.DT); for (const e of g.events) if (e.t === 'item') n[e.k] = (n[e.k] || 0) + 1; } }
+  const rest = R.ITEMS.filter(k => k !== 'raid').map(k => n[k]); assert.ok(n.raid > 0 && n.raid < Math.min(...rest) * 0.6, JSON.stringify(n));
+});
+
+test('巨大化：塗得更寬、速度不變、時間到或被打中就結束', () => {
+  const walk = giant => { const s = mk(2, { items: false }); go(s); const p = s.players[0]; if (giant) { p.item = 'giant'; R.step(s, { 0: { use: true } }, R.DT); } const x = p.x, n = p.painted; run(s, { 0: { x: 0.8, y: 0.6 } }, 1.5); return { s, p, d: p.x - x, n: p.painted - n }; };
+  const a = walk(false), b = walk(true);
+  assert.ok(Math.abs(a.d - b.d) < 0.01); assert.ok(b.n > a.n * 1.8 && b.n < a.n * 3, b.n / a.n + '');
+  run(b.s, {}, R.GIANT_TIME); assert.equal(b.p.giant, 0);
+  b.p.giant = 3; const o = b.s.players[1]; o.x = b.p.x + 1; o.y = b.p.y; o.item = 'bomb'; R.step(b.s, { 1: { use: true } }, R.DT); assert.equal(b.p.giant, 0); assert.ok(b.p.stun > 0);
+});
+
 test('時間到結算：面積多者勝、可平手、最後 10 秒提示各一次、結束後不再變動', () => {
   const s = mk(2, { items: false }); go(s);
   const tie = mk(2, { items: false }); run(tie, {}, 70); assert.equal(tie.result.winner, -1);
