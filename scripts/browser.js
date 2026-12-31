@@ -57,6 +57,6 @@ async function launch() {
     if (o) await P.size(o.w, o.h, o.touch);
     return P;
   }
-  return { page, async close() { try { await Promise.race([cmd('Browser.close'), sleep(1500)]); } catch (e) { /* 已關 */ } if (proc.exitCode === null) proc.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* 暫存檔被占用就留給系統清 */ } } };
+  return { page, async close() { try { await Promise.race([cmd('Browser.close'), sleep(1500)]); } catch (e) { /* 已關 */ } for (let i = 0; i < 30 && proc.exitCode === null; i++) await sleep(100); if (proc.exitCode === null) proc.kill(); await sleep(500); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { /* 暫存檔被占用就留給系統清 */ } } };
 }
 module.exports = { launch, sleep };

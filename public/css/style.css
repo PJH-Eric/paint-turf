@@ -212,3 +212,11 @@ body .lc-root .lc-bubble, body .lc-root .lc-send, body .lc-root .lc-btn-main { c
 .cd-t { overflow-wrap: normal; word-break: keep-all; }
 .cd-t > span, .cd-t b, .cd-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (max-width: 300px) { .goal { display: none; } }
+/* 超窄手機：標題與暱稱標籤各自獨立一行，不跟按鈕擠 */
+@media (max-width: 340px) {
+  [data-screen=lobby] .bar, [data-screen=room] .bar { flex-wrap: wrap; padding-right: 0; gap: 8px; }
+  [data-screen=lobby] .bar h1, [data-screen=room] .bar h1 { flex: 1 0 100%; }
+  .seat { gap: 4px 6px; } .seat > canvas, .seat > img { width: 36px !important; height: 36px !important; }
+  .lobby .me-row { flex-wrap: wrap; } .lobby .me-row .fld { flex: 1 0 100%; } .lobby .me-row .input { flex: 1 1 0; }
+}
+@media (max-width: 300px) { .bar { flex-wrap: wrap; padding-right: 0; gap: 8px; } .bar h1 { flex: 1 0 100%; } .seats { grid-template-columns: 1fr; } }

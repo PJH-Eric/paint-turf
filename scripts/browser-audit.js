@@ -23,6 +23,11 @@ function inspect() {
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (at !== e && !e.contains(at) && !(top && e.closest('#tools'))) out.push('被蓋住 ' + name(e) + ' ← ' + (at ? at.className || at.tagName : '無'));
   }
+  /* 英文單字被從中間斷開 */
+  for (const e of scope.querySelectorAll('h1 span,h2,h3,button span,button[data-t],b[data-t],small[data-t],p[data-t]')) {
+    const n = e.firstChild; if (!n || n.nodeType !== 3 || !e.getClientRects().length) continue;
+    for (const m of n.data.matchAll(/[A-Za-z]+/g)) { const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length); const q = [...g.getClientRects()]; if (q.length > 1 && q[q.length - 1].top > q[0].top + 4) { out.push('單字斷行 ' + m[0]); break; } }
+  }
   const t = document.getElementById('tools').getBoundingClientRect(), hit = q => { const r = q.getBoundingClientRect(); return r.width && r.left < t.right && r.right > t.left && r.top < t.bottom - 3 && r.bottom > t.top; };
   for (const e of document.querySelectorAll('.bar h1 span,.score,.hud-tl,.home-in,.dialog,.minimap')) if (!e.closest('.page') || e.closest('.page').scrollTop === 0 || e.closest('.dialog')) if ((!top || e.closest('.mask')) && hit(e)) out.push('撞到工具列 ' + e.className);
   const lc = document.querySelector('.lc-bubble,.lc-panel'); if (App.screen !== 'lobby' && lc && lc.getClientRects().length) out.push('大廳聊天出現在 ' + App.screen);
@@ -42,7 +47,7 @@ async function screens(b, url, w, h, touch, lang) {
   check(await p.eval("Game.pct(Game.session.view.result.share[0])===document.querySelector('.r0 b').textContent"), tag + ' 結算數字不符');
   await p.tap('res.share'); await p.until("!document.querySelector('.share-img').hidden"); await look('share'); await p.press('Escape'); await p.tap('res.home'); await p.tap('home.rec'); await look('records'); await p.tap('back');
   check(!p.requests.some(u => /^ws|health/.test(u)), tag + ' 單機流程出現後端連線');
-  await p.tap('home.online'); await p.until("Net.status==='open'"); await sleep(300); await look('lobby');
+  await p.tap('home.online'); await p.until("Net.status==='open'"); await sleep(300); await look('lobby'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'cloudflare',configurable:true});Online.relabel()"); check(await p.eval("document.querySelector('.spare').getClientRects().length>0"), '備援提示沒顯示'); await look('lobby-spare'); await p.eval("Object.defineProperty(Net,'backend',{get:()=>'render',configurable:true});Online.relabel()");
   await p.tap('lobby.private'); await p.until("App.screen==='room'");
   await p.eval("Net.send({type:'settings',set:{max:8}});for(let i=0;i<7;i++)Net.send({type:'addai',level:'hard'})"); await p.until("Online.room.seats.every(s=>s.kind!=='empty')"); await look('room');
   await p.tap('inv.player'); await p.until("!!document.querySelector('.link')"); await look('invite'); await p.press('Escape');
