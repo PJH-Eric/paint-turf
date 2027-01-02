@@ -42,6 +42,19 @@ test('最多 4 隊 8 人：可指定隊伍、1v1v2v4 能開始、自動入座維
   const q = duo(); q.say('a', 'addai', { team: 2 }); for (let i = 0; i < 20; i++) q.say('a', 'addai'); assert.equal(q.room('a').seats.filter(s => s.kind !== 'empty').length, 8);
   assert.deepEqual([0, 1, 2, 3].map(t => q.room('a').seats.filter(s => s.team === t).length), [3, 3, 2, 0]);
 });
+test('對局中回到房間：保留座位與房號，離開本局，結束後可再開始', () => {
+  const r = duo(); r.say('a', 'addai', { team: 1 }); begin(r);
+  r.pass(3200);
+  r.say('b', 'backroom');
+  const room = r.room('b');
+  assert.equal(room.id, r.id); assert.equal(room.seats[1].kind, 'human'); assert.equal(room.seats[1].ready, false);
+  assert.equal(r.hub.rooms.get(r.id).game.slot.has('b'), false);
+  assert.equal(r.hub.rooms.get(r.id).game.state.players[1].gone, true);
+  r.pass(130000);
+  assert.equal(r.room('b').playing, false);
+  begin(r); assert.ok(r.last('b', 'start'));
+});
+
 test('換隊：每位玩家都能自己選隊，觀戰者可以直接坐進指定的隊', () => {
   const r = duo(); for (const k of ['a', 'b']) for (const to of [3, 0, 2, 1]) { r.say(k, 'team', { to }); assert.equal(r.room(k).seats[k === 'a' ? 0 : 1].team, to); }
   r.say('b', 'ready', { on: true }); r.say('b', 'team', { to: 2 }); assert.equal(r.room('b').seats[1].team, 2, '準備後也能換');
