@@ -177,7 +177,7 @@
     look.hidden = !App.isOnline; if (look.hidden) return;
     const open = root.Net.status === 'open', ms = Math.round(root.Net.rtt), n = !open || !ms ? 0 : ms <= 70 ? 4 : ms <= 140 ? 3 : ms <= 250 ? 2 : 1;
     look.dataset.n = n; look.lastChild.textContent = open && ms ? ms + ' ms' : '…';
-    look.setAttribute('aria-label', open && ms ? T('net.ms', { n: ms }) : T('net.' + (open ? 'connecting' : root.Net.status)));
+    look.setAttribute('aria-label', open && ms ? T('net.ms', { n: ms }) : T('net.' + (open ? 'open' : root.Net.status)));
   };
 
   function docText() { document.title = T('doc.title'); const d = document.querySelector('meta[name=description]'); if (d) d.content = T('doc.desc'); }
