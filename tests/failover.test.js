@@ -59,9 +59,9 @@ test('主要伺服器一直沒回應，25 秒後切換', async () => {
   assert.equal(n.last().url, 'wss://spare.example/ws');
 });
 
-test('連上之後斷線，30 秒內只重連同一台', () => {
+test('連上之後斷線，30 秒內只重連同一台', async () => {
   const n = net(both);
-  n.Net.open({});
+  n.Net.open({}); await null; await null;
   n.last().open();
   n.last().fail();
   for (let i = 0; i < 3; i++) { n.advance(8000); assert.equal(n.last().url, 'wss://main.example/ws'); n.last().fail(); }
