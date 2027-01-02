@@ -183,7 +183,7 @@
     const iv = room.invites || {};
     ui.inv.replaceChildren(...(host ? [U.btn('inv.player', () => share('player'), 'mini', { 'data-f': 'ip' }), U.btn('inv.spec', () => share('spectator'), 'mini', { 'data-f': 'is' }), iv.player || iv.spectator ? U.btn('inv.revoke', () => { Net.send({ type: 'revoke' }); U.toast('inv.revoked'); }, 'mini.ghost', { 'data-f': 'ir' }) : null].filter(Boolean) : []));
     if (host && ui.want && iv[ui.want]) { const w = ui.want; ui.want = null; showInvite(w, iv[w]); }
-    const b = [], wait = room.waiting || [], waitVars = { n: wait.length, names: wait.join('、') };
+    const b = [], wait = room.waiting || room.seats.filter((s, i) => s.kind === 'human' && i !== room.host && (!s.ready || !s.on)).map(s => s.name), waitVars = { n: wait.length, names: wait.join('、') };
     if (host) b.push(U.btn('room.start', () => Net.send({ type: 'start' }), 'main', { disabled: !!room.block, 'data-f': 'go' }), room.block ? h('p.why', { t: 'why.' + room.block, v: waitVars }) : null, room.block && room.block !== 'notready' && wait.length ? h('p.why', { t: 'why.notready', v: waitVars }) : null);
     else if (my) b.push(U.btn(my.ready ? 'room.unready' : 'room.ready', () => Net.send({ type: 'ready', on: !my.ready }), my.ready ? '' : 'main', { 'data-f': 'go' }), U.btn('room.towatch', () => Net.send({ type: 'watch' }), 'ghost', { 'data-f': 'tw' }), h('p.why', { t: my.ready && wait.length ? 'why.notready' : 'why.host', v: waitVars }));
     else b.push(h('p.why', { t: room.playing ? 'why.playing' : wait.length ? 'why.notready' : 'why.host', v: waitVars }));
