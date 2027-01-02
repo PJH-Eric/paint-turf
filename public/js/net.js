@@ -3,7 +3,9 @@
   'use strict';
   const KEY = 'paint-turf:session', PIN = 'paint-turf:backend';
   /* Render 免費主機冷啟動要數十秒，給久一點；HOLD 內斷線只重連同一台，房間和席位才找得回來 */
-  const WAIT = { render: 25000, cloudflare: 10000 }, HOLD = 30000, PROBE = 4000;   /* 進線上先探測主伺服器 /health：冷啟動或停機時 4 秒內改連備援，不等 WS 25 秒逾時 */
+  const WAIT = { render: 25000, cloudflare: 10000 }, HOLD = 30000;
+  /* 進線上先探測主伺服器 /health：等 Render 冷啟動最久 45 秒，期間每 2.5 秒重試（單次 3 秒逾時），健康就連它，45 秒逾時才改連備援 */
+  const PROBE = 45000, PROBE_EVERY = 2500, PROBE_ONCE = 3000;
   let at = 0, since = 0;
   let ws = null, want = false, status = 'idle', retry = 0, timer = 0, pinger = 0, heard = 0, rtt = 0, hello = {}, memKey = '', probeSeq = 0;
   const on_ = {}, watchers = [];
@@ -31,13 +33,25 @@
     want = true; retry = 0;
     /* 指定後端（邀請／重新整理回房）或沒有備援：直接連，不探測 */
     if (i >= 0 || ends().length < 2 || typeof root.fetch !== 'function') { connect(); return; }
-    /* 先探測主伺服器：健康就連它，逾時或不健康直接連備援（探測本身也會把冷啟動的主伺服器叫醒） */
+    /* 先探測主伺服器：等冷啟動最久 45 秒，健康就連它，逾時才連備援（探測本身也會把冷啟動的主伺服器叫醒） */
     set('connecting');
-    const seq = ++probeSeq; let done = false;
-    const finish = ok => { if (done || seq !== probeSeq || !want) return; done = true; clearTimeout(pt); at = ok ? 0 : 1; since = 0; connect(); };
-    const pt = setTimeout(() => finish(false), PROBE);
-    try { root.fetch(ends()[0].url + '/health', { cache: 'no-store' }).then(r => finish(!!(r && r.ok)), () => finish(false)); }
-    catch (e) { finish(false); }
+    const seq = ++probeSeq; let done = false, pt = 0, rt = 0;
+    const finish = ok => { if (done || seq !== probeSeq || !want) return; done = true; clearTimeout(pt); clearTimeout(rt); at = ok ? 0 : 1; since = 0; connect(); };
+    const deadline = Date.now() + PROBE;
+    pt = setTimeout(() => finish(false), PROBE);
+    const attempt = () => {
+      if (done || seq !== probeSeq || !want) return;
+      let settled = false;
+      const retry = () => { if (settled || done) return; settled = true; if (Date.now() + PROBE_EVERY >= deadline) return; rt = setTimeout(attempt, PROBE_EVERY); };
+      let ctrl = null, ot = 0;
+      try { if (typeof root.AbortController === 'function') ctrl = new root.AbortController(); } catch (e) { ctrl = null; }
+      if (ctrl) ot = setTimeout(() => { try { ctrl.abort(); } catch (e) { /* 已結束 */ } retry(); }, PROBE_ONCE);
+      const opts = { cache: 'no-store' }; if (ctrl) opts.signal = ctrl.signal;
+      try {
+        root.fetch(ends()[0].url + '/health', opts).then(r => { clearTimeout(ot); if (r && r.ok) finish(true); else retry(); }, () => { clearTimeout(ot); retry(); });
+      } catch (e) { clearTimeout(ot); retry(); }
+    };
+    attempt();
   }
   /** 這一台連不上：超過保留時間就換另一台 */
   function lost() {

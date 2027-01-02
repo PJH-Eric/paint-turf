@@ -69,19 +69,48 @@ test('連上之後斷線，30 秒內只重連同一台', async () => {
   assert.ok(n.sockets.some(s => s.url === 'wss://spare.example/ws'));
 });
 
-test('主伺服器健康檢查失敗就直接連備援，不等 WS 逾時', async () => {
-  const n = net(both, null, () => Promise.resolve({ ok: false }));
-  n.Net.open({}); await null; await null;
-  assert.equal(n.last().url, 'wss://spare.example/ws');
-  assert.equal(n.Net.backend, 'cloudflare');
+test('主伺服器冷啟動 45 秒內健康就連主伺服器，不切備援', async () => {
+  let calls = 0;
+  const n = net(both, null, () => Promise.resolve({ ok: ++calls >= 6 }));
+  n.Net.open({});
+  for (let i = 0; i < 8 && !n.sockets.length; i++) { await null; await null; n.advance(2500); }
+  await null; await null;
+  assert.equal(n.last().url, 'wss://main.example/ws');
+  assert.equal(n.Net.backend, 'render');
+  assert.ok(calls >= 6);
 });
 
-test('主伺服器健康檢查逾時（冷啟動）4 秒後改連備援', async () => {
+test('主伺服器健康檢查一直失敗，45 秒逾時才改連備援', async () => {
+  let calls = 0;
+  const n = net(both, null, () => { calls++; return Promise.resolve({ ok: false }); });
+  n.Net.open({});
+  for (let i = 0; i < 16; i++) { await null; await null; n.advance(2500); }
+  await null; await null;
+  assert.equal(n.sockets.length, 0, '40 秒時還在等主伺服器');
+  n.advance(6000); await null; await null;
+  assert.equal(n.last().url, 'wss://spare.example/ws');
+  assert.equal(n.Net.backend, 'cloudflare');
+  assert.ok(calls >= 10 && calls <= 20, '探測有重試但不猛打：' + calls);
+});
+
+test('主伺服器健康檢查沒回應（冷啟動掛著），45 秒後改連備援', async () => {
   const n = net(both, null, () => new Promise(() => {}));
   n.Net.open({}); await null;
   assert.equal(n.sockets.length, 0);
-  n.advance(4500);
+  n.advance(44000);
+  assert.equal(n.sockets.length, 0, '44 秒還沒切備援');
+  n.advance(2000);
   assert.equal(n.last().url, 'wss://spare.example/ws');
+});
+
+test('探測重試間隔約 2.5 秒，不連續猛打', async () => {
+  let calls = 0;
+  const n = net(both, null, () => { calls++; return Promise.resolve({ ok: false }); });
+  n.Net.open({});
+  for (let i = 0; i < 4; i++) { await null; await null; n.advance(2500); }
+  await null; await null;
+  assert.ok(calls >= 4 && calls <= 6, '10 秒內探測次數合理：' + calls);
+  n.Net.close();
 });
 
 test('邀請指定備援時直接連備援，且第一次失敗不換台', () => {
