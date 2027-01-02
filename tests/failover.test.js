@@ -5,7 +5,7 @@ const { check, inject } = require('../scripts/inject-server-url.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
 
 /** 用假的時鐘與 WebSocket 執行 net.js */
-function net(config, stored) {
+function net(config, stored, fetchImpl) {
   const sockets = [], timers = [];
   let now = 1000;
   class WS {
@@ -20,6 +20,7 @@ function net(config, stored) {
     Config: Object.assign({ status: 'ok' }, config), WebSocket: WS, URL, crypto: require('crypto').webcrypto,
     sessionStorage: { getItem: k => mem.get(k) || null, setItem: (k, v) => mem.set(k, v) },
     document: { hidden: false }, performance: { now: () => now }, Date: { now: () => now },
+    fetch: fetchImpl || (() => Promise.resolve({ ok: true })),
     setTimeout: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].fn = null; },
     setInterval: () => 0, clearInterval: () => {}
   };
@@ -38,9 +39,9 @@ function net(config, stored) {
 }
 const both = { serverUrl: 'https://main.example', standbyUrl: 'https://spare.example' };
 
-test('主要伺服器連不上就改連備援，再不行輪回主要', () => {
+test('主要伺服器連不上就改連備援，再不行輪回主要', async () => {
   const n = net(both);
-  n.Net.open({});
+  n.Net.open({}); await null; await null;
   assert.equal(n.last().url, 'wss://main.example/ws');
   n.last().fail(); n.advance(1000);
   assert.equal(n.last().url, 'wss://spare.example/ws');
@@ -49,9 +50,9 @@ test('主要伺服器連不上就改連備援，再不行輪回主要', () => {
   assert.equal(n.last().url, 'wss://main.example/ws');
 });
 
-test('主要伺服器一直沒回應，25 秒後切換', () => {
+test('主要伺服器一直沒回應，25 秒後切換', async () => {
   const n = net(both);
-  n.Net.open({});
+  n.Net.open({}); await null; await null;
   n.advance(24000);
   assert.equal(n.sockets.length, 1);
   n.advance(3000);
@@ -66,6 +67,21 @@ test('連上之後斷線，30 秒內只重連同一台', () => {
   for (let i = 0; i < 3; i++) { n.advance(8000); assert.equal(n.last().url, 'wss://main.example/ws'); n.last().fail(); }
   n.advance(9000); n.last().fail(); n.advance(9000);
   assert.ok(n.sockets.some(s => s.url === 'wss://spare.example/ws'));
+});
+
+test('主伺服器健康檢查失敗就直接連備援，不等 WS 逾時', async () => {
+  const n = net(both, null, () => Promise.resolve({ ok: false }));
+  n.Net.open({}); await null; await null;
+  assert.equal(n.last().url, 'wss://spare.example/ws');
+  assert.equal(n.Net.backend, 'cloudflare');
+});
+
+test('主伺服器健康檢查逾時（冷啟動）4 秒後改連備援', async () => {
+  const n = net(both, null, () => new Promise(() => {}));
+  n.Net.open({}); await null;
+  assert.equal(n.sockets.length, 0);
+  n.advance(4500);
+  assert.equal(n.last().url, 'wss://spare.example/ws');
 });
 
 test('邀請指定備援時直接連備援，且第一次失敗不換台', () => {

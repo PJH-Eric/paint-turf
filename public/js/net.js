@@ -3,9 +3,9 @@
   'use strict';
   const KEY = 'paint-turf:session', PIN = 'paint-turf:backend';
   /* Render 免費主機冷啟動要數十秒，給久一點；HOLD 內斷線只重連同一台，房間和席位才找得回來 */
-  const WAIT = { render: 25000, cloudflare: 10000 }, HOLD = 30000;
+  const WAIT = { render: 25000, cloudflare: 10000 }, HOLD = 30000, PROBE = 4000;   /* 進線上先探測主伺服器 /health：冷啟動或停機時 4 秒內改連備援，不等 WS 25 秒逾時 */
   let at = 0, since = 0;
-  let ws = null, want = false, status = 'idle', retry = 0, timer = 0, pinger = 0, heard = 0, rtt = 0, hello = {}, memKey = '';
+  let ws = null, want = false, status = 'idle', retry = 0, timer = 0, pinger = 0, heard = 0, rtt = 0, hello = {}, memKey = '', probeSeq = 0;
   const on_ = {}, watchers = [];
 
   /* 存在 sessionStorage：重新整理可回到原席位，不同分頁是不同人 */
@@ -28,7 +28,16 @@
     if (want) return;
     const i = ends().findIndex(e => e.id === pin);
     at = Math.max(0, i); since = i < 0 ? 0 : Date.now();
-    want = true; retry = 0; connect();
+    want = true; retry = 0;
+    /* 指定後端（邀請／重新整理回房）或沒有備援：直接連，不探測 */
+    if (i >= 0 || ends().length < 2 || typeof root.fetch !== 'function') { connect(); return; }
+    /* 先探測主伺服器：健康就連它，逾時或不健康直接連備援（探測本身也會把冷啟動的主伺服器叫醒） */
+    set('connecting');
+    const seq = ++probeSeq; let done = false;
+    const finish = ok => { if (done || seq !== probeSeq || !want) return; done = true; clearTimeout(pt); at = ok ? 0 : 1; since = 0; connect(); };
+    const pt = setTimeout(() => finish(false), PROBE);
+    try { root.fetch(ends()[0].url + '/health', { cache: 'no-store' }).then(r => finish(!!(r && r.ok)), () => finish(false)); }
+    catch (e) { finish(false); }
   }
   /** 這一台連不上：超過保留時間就換另一台 */
   function lost() {
@@ -70,7 +79,7 @@
     };
   }
   function again() { if (!want) { set('idle'); return; } retry++; rtt = 0; set('retrying'); clearTimeout(timer); timer = setTimeout(connect, Math.min(8000, 500 * Math.pow(1.6, retry))); }
-  function close() { want = false; clearTimeout(timer); clearInterval(pinger); rtt = 0; const w = ws; ws = null; if (w) try { w.close(); } catch (e) { /* 已關 */ } set('idle'); }
+  function close() { want = false; probeSeq++; clearTimeout(timer); clearInterval(pinger); rtt = 0; const w = ws; ws = null; if (w) try { w.close(); } catch (e) { /* 已關 */ } set('idle'); }
   function send(m) { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
 
   root.Net = { open, close, send, on(t, f) { (on_[t] = on_[t] || []).push(f); }, watch(f) { watchers.push(f); }, profile(p) { hello = p; }, get backend() { return (ends()[at] || ends()[0]).id; },

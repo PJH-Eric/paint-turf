@@ -107,7 +107,7 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .hud-tl { position: absolute; z-index: 3; left: calc(10px + var(--sl)); top: calc(10px + var(--st)); display: flex; gap: 8px; }
 .panel-btn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; right: -5px; top: -5px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--red); color: #fff; font: 800 13px/22px system-ui; }
-.hud-top { position: absolute; z-index: 2; top: calc(10px + var(--st)); left: 50%; transform: translateX(-50%); width: min(560px, 100% - 400px); min-width: 300px; pointer-events: none; container-type: inline-size; }
+.hud-top { position: absolute; z-index: 2; top: calc(10px + var(--st)); left: 50%; transform: translateX(-50%); width: min(640px, 100% - 400px); min-width: 300px; pointer-events: none; container-type: inline-size; }
 .ranks { display: flex; justify-content: center; gap: 5px; margin-top: 8px; } .rk { display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 8px 0 7px; border-radius: 14px; background: var(--o-l); box-shadow: 0 2px 0 rgba(58, 38, 54, .28); font-size: 13px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; } .rk b { font-weight: 900; font-size: 12px; opacity: .72; } .rk.t1 { background: var(--t-l); } .rk.t2 { background: var(--v-l); } .rk.t3 { background: var(--y-l); } .rk.me, .rk.on { box-shadow: 0 0 0 2.5px var(--ink); } .rk.gone { opacity: .5; } button.rk { height: 38px; border-radius: 19px; pointer-events: auto; cursor: pointer; }
 .score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); border-radius: var(--r-s); overflow: hidden; background: var(--clay); box-shadow: 0 3px 0 #c3a67e; font-variant-numeric: tabular-nums; }
 .sc { display: flex; align-items: center; gap: 7px; padding: 5px 12px; color: var(--ink); min-width: 0; line-height: 1.2; } .sc b { font-size: 20px; } .sc small { font-size: 12px; overflow-wrap: anywhere; }
@@ -315,7 +315,8 @@ h1, .empty, .hint, .tag, .how p { text-wrap: balance; }
 
 /* ---------- 手機／平板版面調整（2026-12-31） ---------- */
 /* 排名列：8 人時允許換行置中，不橫向溢出 */
-.ranks { flex-wrap: wrap; max-width: 100%; }
+.ranks { flex-wrap: wrap; max-width: 100%; row-gap: 5px; }
+@media (max-width: 600px) { .rk { padding: 0 6px 0 5px; gap: 2px; font-size: 12px; } .rk svg { width: 20px; height: 20px; } }
 .rk { max-width: 100%; }
 /* 觸控目標：快速訊息與聊天晶片至少 44px */
 .chip { min-height: 44px; }

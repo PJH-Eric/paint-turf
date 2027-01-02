@@ -25,6 +25,7 @@
     if (s !== 'open') online = null;
     App.badge();
     if (lobbyChat) lobbyChat.setConnected(s === 'open');
+    if (s !== 'open' && invite && invite.state === 'wait') askedInvite = false;   /* 斷線重連後要重問邀請，免得永遠卡在等待 */
     if (s === 'open' && invite && !askedInvite) { askedInvite = true; Net.send({ type: 'inviteInfo', room: invite.room, token: invite.token }); }
     if (App.screen === 'lobby') paintLobby();
     if (App.screen === 'game' && sess && ui.netbar) ui.netbar.hidden = s === 'open';

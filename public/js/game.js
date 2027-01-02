@@ -141,8 +141,8 @@
   /** 依塗色量即時排名：同分維持原本順序，不會來回跳。用 order 換位，鍵盤焦點與正在按的卡片不受影響 */
   function rank() {
     const n = i => area(G.view.players[i].painted), list = G.cards.map((c, i) => i).sort((a, b) => n(b) - n(a) || G.cards[a].at - G.cards[b].at);
-    /* 名牌只放得下前幾名；自己不在裡面時，最後一格換成自己 */
-    const fit = Math.min(list.length, 8, Math.max(3, Math.floor(G.wide / (G.view.players.length > 9 ? 78 : 72)))), mine = list.indexOf(G.session.me), show = k => (mine >= fit ? k < fit - 1 || k === mine : k < fit);
+    /* 名牌全顯示（最多 8 人）：寬度不夠就換行，不截斷名次（舊算法 560/72 只放 7 個，自己第 8 名時會少第 7 名） */
+    const fit = list.length, show = () => true;
     const key = (G.open ? list : list.filter((i, k) => show(k))).join() + '|' + fit + G.open, moved = G.shown.rank !== key, slide = moved && G.shown.rank && !G.render.opts.reduce && !(G.lag > 20);      /* 裝置吃力時直接換位，不播動畫 */
     const els = slide ? G.cards.flatMap(c => (c.chip.hidden ? [] : [c.chip]).concat(G.open ? c.el : [])) : [], spot = e => [e.offsetLeft, e.offsetTop, e.offsetWidth], old = els.map(spot);
     list.forEach((i, k) => {
