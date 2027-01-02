@@ -121,3 +121,26 @@ test('在線人數、房間上限、名稱清理', () => {
   const now = r.room('a').seats, of = kind => now.filter(s => s.kind === kind).map(s => s.look); assert.deepEqual(of('human'), ['cat', 'cat'], '玩家可以選同一隻'); assert.equal(new Set(of('ai')).size, 6, '電腦不重複');
   assert.equal(cleanName('<b>壞"人</b>'), 'b壞人/b'); assert.equal(cleanName('一二三四五六七八九十十一'), '一二三四五六七八九十');
 });
+
+test('真人全員準備好房主才能開始：未準備/取消/新加入/斷線都擋，房主+AI 可直接開始，換房主後仍成立', () => {
+  const solo = rig(); solo.in('a'); solo.say('a', 'create', { roomName: 'R' }); solo.say('a', 'addai', { team: 1 });
+  assert.deepEqual(solo.room('a').waiting, []); assert.equal(solo.room('a').block, null, '只有房主+AI 不必等準備');
+  solo.say('a', 'start'); assert.ok(solo.last('a', 'start'));
+  const r = duo(); assert.deepEqual(r.room('a').waiting, ['b']);
+  r.say('a', 'start'); assert.ok(!r.last('a', 'start'), '伺服器端擋下未全員準備的開始');
+  assert.equal(r.last('a', 'err').code, 'notready'); assert.deepEqual(r.last('a', 'err').args, { n: 1, names: 'b' });
+  r.say('b', 'ready', { on: true }); assert.equal(r.room('a').block, null);
+  r.say('b', 'ready', { on: false }); assert.equal(r.room('a').block, 'notready', '取消準備後又不能開始');
+  r.say('b', 'ready', { on: true }); r.in('c'); r.say('c', 'join', { room: r.id });
+  assert.deepEqual(r.room('a').waiting, ['c'], '新加入真人預設未準備');
+  r.say('c', 'ready', { on: true }); assert.equal(r.room('a').block, null);
+  r.hub.disconnect('b'); assert.deepEqual(r.room('a').waiting, ['b'], '斷線中的真人不算準備好');
+  r.say('a', 'start'); assert.ok(!r.last('a', 'start'));
+  r.in('b'); assert.equal(r.room('a').block, null, '重連後恢復準備狀態');
+  r.say('c', 'leave'); assert.equal(r.room('a').block, null, '未準備者離開後不卡房');
+  const h = duo(); h.say('b', 'ready', { on: true }); h.say('a', 'leave');
+  assert.equal(h.room('b').you.host, true); h.in('c'); h.say('c', 'join', { room: h.id });
+  assert.deepEqual(h.room('b').waiting, ['c'], '換房主後新成員仍要準備');
+  h.say('b', 'start'); assert.ok(!h.last('b', 'start'));
+  h.say('c', 'ready', { on: true }); h.say('b', 'start'); assert.ok(h.last('b', 'start'));
+});

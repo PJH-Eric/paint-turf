@@ -46,7 +46,7 @@
     Net.on('inviteInfo', m => { if (!invite) return; Object.assign(invite, m, { state: m.ok ? 'ok' : m.code }); if (App.screen === 'lobby') paintLobby(); });
     Net.on('room', m => { room = m.room; if (App.screen === 'lobby' || (App.screen === 'game' && !sess)) showRoom(); else if (App.screen === 'room') paintRoom(); });
     Net.on('left', m => { root.GameAnalytics.roomLeft(); room = null; sess = null; U.closeAll(); App.show('lobby', lobby); if (m.why !== 'leave') U.toast('left.' + m.why); });
-    Net.on('err', m => U.toast('err.' + m.code));
+    Net.on('err', m => U.toast('err.' + m.code, m.args));
     Net.on('idle', m => U.toast('idle', { n: m.sec }));
     Net.on('chatlog', m => { chatMsgs = m.msgs.slice(); paintChat(); });
     Net.on('chat', m => { chatMsgs.push(m.m); if (chatMsgs.length > 60) chatMsgs.shift(); if (!m.m.sys && App.screen === 'game' && root.Game.on && document.querySelector('.side[hidden]')) { unread++; dot(); } paintChat(true); });
@@ -183,10 +183,10 @@
     const iv = room.invites || {};
     ui.inv.replaceChildren(...(host ? [U.btn('inv.player', () => share('player'), 'mini', { 'data-f': 'ip' }), U.btn('inv.spec', () => share('spectator'), 'mini', { 'data-f': 'is' }), iv.player || iv.spectator ? U.btn('inv.revoke', () => { Net.send({ type: 'revoke' }); U.toast('inv.revoked'); }, 'mini.ghost', { 'data-f': 'ir' }) : null].filter(Boolean) : []));
     if (host && ui.want && iv[ui.want]) { const w = ui.want; ui.want = null; showInvite(w, iv[w]); }
-    const b = [];
-    if (host) b.push(U.btn('room.start', () => Net.send({ type: 'start' }), 'main', { disabled: !!room.block, 'data-f': 'go' }), room.block ? h('p.why', { t: 'why.' + room.block }) : null);
-    else if (my) b.push(U.btn(my.ready ? 'room.unready' : 'room.ready', () => Net.send({ type: 'ready', on: !my.ready }), my.ready ? '' : 'main', { 'data-f': 'go' }), U.btn('room.towatch', () => Net.send({ type: 'watch' }), 'ghost', { 'data-f': 'tw' }), h('p.why', { t: 'why.host' }));
-    else b.push(h('p.why', { t: room.playing ? 'why.playing' : 'why.host' }));
+    const b = [], wait = room.waiting || [], waitVars = { n: wait.length, names: wait.join('、') };
+    if (host) b.push(U.btn('room.start', () => Net.send({ type: 'start' }), 'main', { disabled: !!room.block, 'data-f': 'go' }), room.block ? h('p.why', { t: 'why.' + room.block, v: waitVars }) : null, room.block && room.block !== 'notready' && wait.length ? h('p.why', { t: 'why.notready', v: waitVars }) : null);
+    else if (my) b.push(U.btn(my.ready ? 'room.unready' : 'room.ready', () => Net.send({ type: 'ready', on: !my.ready }), my.ready ? '' : 'main', { 'data-f': 'go' }), U.btn('room.towatch', () => Net.send({ type: 'watch' }), 'ghost', { 'data-f': 'tw' }), h('p.why', { t: my.ready && wait.length ? 'why.notready' : 'why.host', v: waitVars }));
+    else b.push(h('p.why', { t: room.playing ? 'why.playing' : wait.length ? 'why.notready' : 'why.host', v: waitVars }));
     ui.foot.replaceChildren(...b.filter(Boolean));
     if (focus) { const n = document.querySelector('[data-f="' + focus + '"]'); if (n) n.focus({ preventScroll: true }); }
   }
