@@ -237,7 +237,14 @@
       ui.netbar = h('p.netbar', { role: 'status', t: 'net.retrying', hidden: Net.status === 'open' });
       root.Game.mount(box, s, {
         chat, onPanel() { unread = 0; dot(); paintChat(); },
-        leave() { if (root.Game.over) { showRoom(); return; } U.confirm('game.leave', s.me < 0 ? 'game.leaveSpec' : 'game.leaveq', 'game.leave', () => { if (!Net.send({ type: 'leave' })) exit(); }); },
+        leave() {
+          if (root.Game.over) { showRoom(); return; }
+          if (s.me < 0) { U.confirm('game.leave', 'game.leaveSpec', 'game.leave', () => { if (!Net.send({ type: 'leave' })) exit(); }); return; }
+          const d = U.dialog('game.leave', h('div.stack', {},
+            h('p', { t: 'game.backroomq' }),
+            U.btn('res.room', () => { d.close(); Net.send({ type: 'backroom' }); showRoom(); }, 'main'),
+            U.btn('game.leaveroom', () => { d.close(); if (!Net.send({ type: 'leave' })) exit(); }, 'ghost')));
+        },
         again: s.me < 0 ? null : () => { const host = room && room.you.host; showRoom(); Net.send(host ? { type: 'start' } : { type: 'ready', on: true }); },
         waitKey: 'why.host', room: () => { if (room) showRoom(); }, home: exit
       });

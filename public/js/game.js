@@ -350,6 +350,7 @@
     G.dlg = U.dialog('pause.title', h('div.stack', {},
       U.btn('pause.resume', act(() => setPaused(false)), 'main'),
       U.btn('pause.restart', act(() => G.hooks.again()), ''),
+      G.hooks.room ? U.btn('res.room', act(() => G.hooks.room()), '') : null,
       U.btn('pause.home', act(() => G.hooks.home()), 'ghost')), { cls: 'small', onClose: why => { if (why !== 'act' && why !== 'leave' && G) { G.dlg = null; setPaused(false); } } });
   }
 
