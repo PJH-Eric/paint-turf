@@ -134,7 +134,7 @@
   }
   function play() {
     const s = Game.localSession(Object.assign({ name: App.name(), look: Store.profile.look }, Store.solo));
-    App.show('game', () => { const box = h('div.game-host'); Game.mount(box, s, { again: play, home: App.home, leave: () => { if (Game.over) App.home(); else { Game.setPaused(true); const d = U.confirm('game.leave', 'pause.homeq', 'game.leave', App.home); watchClose(d); } } }); return box; });
+    App.show('game', () => { const box = h('div.game-host'); Game.mount(box, s, { again: play, room: solo, home: App.home, leave: () => { if (Game.over) solo(); else { Game.setPaused(true); const d = U.confirm('res.room', 'pause.homeq', 'res.room', solo); watchClose(d); } } }); return box; });
     Game.firstCount();
     root.GameAnalytics.start({ mode: 'ai', difficulty: Store.solo.level, players: s.view.players.length, variant: Store.solo.map }, s.matchId);
   }
